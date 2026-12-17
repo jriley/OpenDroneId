@@ -36,7 +36,7 @@ object OdidParser {
      * empty list when nothing decodes. A pack's sub-messages that don't decode are skipped.
      */
     fun parseMessages(data: ByteArray, offset: Int = 0): List<OdidMessage> = when {
-        !holdsMessage(data, offset) -> emptyList()
+        holdsMessage(data, offset).not() -> emptyList()
         data.u8(offset) ushr 4 != TYPE_MESSAGE_PACK -> listOfNotNull(parseMessage(data, offset))
         else -> parsePack(data, offset)
     }
@@ -47,7 +47,10 @@ object OdidParser {
      */
     fun parseMessage(data: ByteArray, offset: Int = 0): OdidMessage? =
         if (holdsMessage(data, offset)) {
-            decode(ByteBuffer.wrap(data, offset, MESSAGE_SIZE).order(ByteOrder.LITTLE_ENDIAN))
+            decode(
+                ByteBuffer.wrap(data, offset, MESSAGE_SIZE).order(ByteOrder.LITTLE_ENDIAN),
+                RawMessage(data.copyOfRange(offset, offset + MESSAGE_SIZE)),
+            )
         } else {
             null
         }
@@ -65,21 +68,21 @@ object OdidParser {
         return if (isValid) (0 until count).mapNotNull { parseMessage(data, start + it * messageSize) } else emptyList()
     }
 
-    private fun decode(buf: ByteBuffer): OdidMessage? {
+    private fun decode(buf: ByteBuffer, source: RawMessage): OdidMessage? {
         val header = buf.u8()
         val version = header and 0x0F
         return when (header ushr 4) {
-            TYPE_BASIC_ID -> basicId(buf, version)
-            TYPE_LOCATION -> location(buf, version)
-            TYPE_AUTH -> authentication(buf, version)
-            TYPE_SELF_ID -> selfId(buf, version)
-            TYPE_SYSTEM -> system(buf, version)
-            TYPE_OPERATOR_ID -> operatorId(buf, version)
+            TYPE_BASIC_ID -> basicId(buf, version, source)
+            TYPE_LOCATION -> location(buf, version, source)
+            TYPE_AUTH -> authentication(buf, version, source)
+            TYPE_SELF_ID -> selfId(buf, version, source)
+            TYPE_SYSTEM -> system(buf, version, source)
+            TYPE_OPERATOR_ID -> operatorId(buf, version, source)
             else -> null
         }
     }
 
-    private fun basicId(buf: ByteBuffer, version: Int): BasicId {
+    private fun basicId(buf: ByteBuffer, version: Int, source: RawMessage): BasicId {
         val types = buf.u8()
         val idType = IdType.fromCode(types ushr 4)
         val raw = buf.bytes(UAS_ID_SIZE)
@@ -90,10 +93,10 @@ object OdidParser {
             IdType.SPECIFIC_SESSION_ID -> raw.toHex()
             IdType.NONE -> null
         }
-        return BasicId(version, idType, UaType.fromCode(types and 0x0F), uasId, raw.toHex())
+        return BasicId(version, idType, UaType.fromCode(types and 0x0F), uasId, raw.toHex(), source)
     }
 
-    private fun location(buf: ByteBuffer, version: Int): Location {
+    private fun location(buf: ByteBuffer, version: Int, source: RawMessage): Location {
         val flags = buf.u8()
         val eastWestSegment = flags and 0x02 != 0
         val speedMultiplier = flags and 0x01 != 0
@@ -135,21 +138,27 @@ object OdidParser {
             // At most one hour, in tenths of a second; 0xFFFF means unknown.
             timestampDeciseconds = timestamp.takeIf { it <= 36_000 },
             timeAccuracySeconds = timeAccuracy.takeIf { it > 0 }?.let { it * 0.1 },
+            raw = source,
         )
     }
 
-    private fun authentication(buf: ByteBuffer, version: Int): Authentication {
+    private fun authentication(buf: ByteBuffer, version: Int, source: RawMessage): Authentication {
         val typeAndPage = buf.u8()
         val authType = AuthType.fromCode(typeAndPage ushr 4)
         val page = typeAndPage and 0x0F
         return if (page == 0) {
-            authenticationPageZero(buf, version, authType)
+            authenticationPageZero(buf, version, authType, source)
         } else {
-            Authentication(version, authType, page, null, null, null, buf.bytes(Authentication.PAGE_DATA_SIZE))
+            Authentication(version, authType, page, null, null, null, buf.bytes(Authentication.PAGE_DATA_SIZE), source)
         }
     }
 
-    private fun authenticationPageZero(buf: ByteBuffer, version: Int, authType: AuthType): Authentication {
+    private fun authenticationPageZero(
+        buf: ByteBuffer,
+        version: Int,
+        authType: AuthType,
+        source: RawMessage,
+    ): Authentication {
         val lastPageIndex = buf.u8()
         val length = buf.u8()
         val timestamp = buf.u32()
@@ -165,15 +174,16 @@ object OdidParser {
             length = length.takeIf { valid },
             timestamp = timestamp.takeIf { valid && it != 0L },
             pageData = data,
+            raw = source,
         )
     }
 
-    private fun selfId(buf: ByteBuffer, version: Int): SelfId {
+    private fun selfId(buf: ByteBuffer, version: Int, source: RawMessage): SelfId {
         val type = buf.u8()
-        return SelfId(version, DescriptionType.fromCode(type), type, decodeText(buf.bytes(TEXT_SIZE)))
+        return SelfId(version, DescriptionType.fromCode(type), type, decodeText(buf.bytes(TEXT_SIZE)), source)
     }
 
-    private fun system(buf: ByteBuffer, version: Int): SystemInfo {
+    private fun system(buf: ByteBuffer, version: Int, source: RawMessage): SystemInfo {
         val flags = buf.u8()
         val classification = ClassificationType.fromCode((flags ushr 2) and 0x07)
         val latitude = buf.int
@@ -199,11 +209,12 @@ object OdidParser {
             euClass = if (isEu) EuClass.fromCode(categoryAndClass and 0x0F) else EuClass.UNDECLARED,
             operatorAltitudeGeoM = altitude(operatorAltitude),
             timestamp = timestamp.takeIf { it != 0L },
+            raw = source,
         )
     }
 
-    private fun operatorId(buf: ByteBuffer, version: Int): OperatorId =
-        OperatorId(version, buf.u8(), decodeText(buf.bytes(UAS_ID_SIZE)))
+    private fun operatorId(buf: ByteBuffer, version: Int, source: RawMessage): OperatorId =
+        OperatorId(version, buf.u8(), decodeText(buf.bytes(UAS_ID_SIZE)), source)
 
     /** Both zero means unknown, as does anything outside the valid range. */
     private fun latLon(latitude: Int, longitude: Int): LatLon? =

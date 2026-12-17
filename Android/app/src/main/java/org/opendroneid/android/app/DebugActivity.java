@@ -10,6 +10,7 @@ import android.Manifest;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.RequiresApi;
+import androidx.lifecycle.LifecycleOwnerKt;
 import androidx.lifecycle.Observer;
 import androidx.lifecycle.ViewModelProvider;
 
@@ -54,10 +55,8 @@ import org.opendroneid.android.Constants;
 import org.opendroneid.android.PermissionUtils;
 import org.opendroneid.android.R;
 import org.opendroneid.android.log.LogWriter;
-import org.opendroneid.android.bluetooth.BluetoothScanner;
-import org.opendroneid.android.bluetooth.WiFiNaNScanner;
-import org.opendroneid.android.bluetooth.WiFiBeaconScanner;
-import org.opendroneid.android.bluetooth.OpenDroneIdDataManager;
+import org.opendroneid.android.protocol.LatLon;
+import org.opendroneid.android.scan.RemoteIdReceiver;
 import org.opendroneid.android.data.AircraftObject;
 
 import java.io.File;
@@ -68,12 +67,10 @@ import java.util.Locale;
 import java.util.Set;
 
 public class DebugActivity extends AppCompatActivity {
-    BluetoothScanner btScanner;
-    WiFiNaNScanner wiFiNaNScanner;
-    WiFiBeaconScanner wiFiBeaconScanner;
+    RemoteIdReceiver receiver;
+    LegacyAircraftBridge bridge;
 
     private AircraftViewModel mModel;
-    OpenDroneIdDataManager dataManager;
 
     public LocationRequest locationRequest;
     public LocationCallback locationCallback;
@@ -159,8 +156,7 @@ public class DebugActivity extends AppCompatActivity {
         int id = item.getItemId();
 
         if (id == R.id.clear) {
-            dataManager.getAircraft().clear();
-            mModel.setAllAircraft(dataManager.getAircraft());
+            receiver.clear();
             LogWriter.bumpSession();
             return true;
         } else if (id == R.id.help) {
@@ -172,18 +168,11 @@ public class DebugActivity extends AppCompatActivity {
             mMenuLogItem.setChecked(enabled);
             if (enabled) {
                 createNewLogfile();
-                if (wiFiNaNScanner != null)
-                    wiFiNaNScanner.setLogger(logger);
-                if (wiFiBeaconScanner != null)
-                    wiFiBeaconScanner.setLogger(logger);
             } else {
+                receiver.setLogger(null);
                 if (logger != null)
                     logger.close();
-                btScanner.setLogger(null);
-                if (wiFiNaNScanner != null)
-                    wiFiNaNScanner.setLogger(null);
-                if (wiFiBeaconScanner != null)
-                    wiFiBeaconScanner.setLogger(null);
+                logger = null;
             }
             return true;
         } else if (id == R.id.log_location) {
@@ -231,14 +220,15 @@ public class DebugActivity extends AppCompatActivity {
                 return;
             }
         }
-        loggerFile = getLoggerFileDir(btScanner.getBluetoothAdapter().getName());
+        BluetoothAdapter adapter = receiver.getBluetoothAdapter();
+        loggerFile = getLoggerFileDir(adapter != null ? adapter.getName() : "no-bluetooth");
 
         try {
             logger = new LogWriter(loggerFile);
         } catch (IOException e) {
             Log.e(TAG, "createNewLogfile: failed", e);
         }
-        btScanner.setLogger(logger);
+        receiver.setLogger(logger);
     }
 
     @Override
@@ -279,12 +269,9 @@ public class DebugActivity extends AppCompatActivity {
         setContentView(R.layout.activity_debug);
         mModel = new ViewModelProvider(this).get(AircraftViewModel.class);
 
-        dataManager = new OpenDroneIdDataManager(new OpenDroneIdDataManager.Callback() {
-            @Override
-            public void onNewAircraft(AircraftObject object) {
-                mModel.setAllAircraft(dataManager.getAircraft());
-            }
-        });
+        receiver = new RemoteIdReceiver(this);
+        bridge = new LegacyAircraftBridge(aircraft -> mModel.setAllAircraft(aircraft));
+        bridge.follow(receiver.getDrones(), LifecycleOwnerKt.getLifecycleScope(this));
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             Log.d(TAG, "onCreate: TIRAMISU");
@@ -315,8 +302,8 @@ public class DebugActivity extends AppCompatActivity {
     @SuppressWarnings("deprecation")
     private void finalizeOnCreate() {
         Log.d(TAG, "finalizeOnCreate");
-        btScanner = new BluetoothScanner(this, dataManager);
-        createNewLogfile();
+        if (getLogEnabled())
+            createNewLogfile();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                 getPackageManager().hasSystemFeature(PackageManager.FEATURE_WIFI_AWARE)) {
@@ -331,7 +318,7 @@ public class DebugActivity extends AppCompatActivity {
             }
         }
 
-        BluetoothAdapter bluetoothAdapter = btScanner.getBluetoothAdapter();
+        BluetoothAdapter bluetoothAdapter = receiver.getBluetoothAdapter();
         if (bluetoothAdapter != null) {
             // Is Bluetooth turned on?
             if (!bluetoothAdapter.isEnabled()) {
@@ -366,7 +353,7 @@ public class DebugActivity extends AppCompatActivity {
             public void onLocationResult(@NonNull LocationResult locationResult) {
                 for (Location location : locationResult.getLocations()) {
                     if (location != null) {
-                        dataManager.receiverLocation = location;
+                        receiver.setReceiverPosition(new LatLon(location.getLatitude(), location.getLongitude()));
                     }
                 }
             }
@@ -374,7 +361,7 @@ public class DebugActivity extends AppCompatActivity {
     }
 
     private void initialize() {
-        mModel.setAllAircraft(dataManager.getAircraft());
+        mModel.setAllAircraft(bridge.getAircraft());
 
         final Observer<Set<AircraftObject>> listObserver = airCrafts -> {
             if (airCrafts == null)
@@ -383,11 +370,6 @@ public class DebugActivity extends AppCompatActivity {
         };
 
         mModel.getAllAircraft().observe(this, listObserver);
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-            wiFiNaNScanner = new WiFiNaNScanner(this, dataManager, logger);
-
-        wiFiBeaconScanner = new WiFiBeaconScanner(this, dataManager, logger);
 
         addDeviceList();
 
@@ -423,7 +405,7 @@ public class DebugActivity extends AppCompatActivity {
         // Wake the main Activity thread regularly, to update time counters and other UI elements
         handler = new Handler(Looper.getMainLooper());
         runnableCode = () -> {
-            for (AircraftObject aircraft : dataManager.aircraft.values()) {
+            for (AircraftObject aircraft : bridge.getAircraft().values()) {
                 aircraft.updateShadowBasicId();
                 aircraft.connection.setValue(aircraft.connection.getValue());
             }
@@ -435,15 +417,11 @@ public class DebugActivity extends AppCompatActivity {
                 ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             if (mFusedLocationClient != null)
                 mFusedLocationClient.requestLocationUpdates(locationRequest, locationCallback, Looper.getMainLooper());
-
-            if (btScanner != null)
-                btScanner.startScan();
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && wiFiNaNScanner != null)
-            wiFiNaNScanner.startScan();
-        if (wiFiBeaconScanner != null)
-            wiFiBeaconScanner.startCountDownTimer();
+        // Each scanner checks its own permissions and radio, so it is safe to start before they are granted:
+        // the permission dialogs pause this screen, and onResume starts the scanners again afterwards.
+        receiver.start();
 
         super.onResume();
     }
@@ -452,17 +430,20 @@ public class DebugActivity extends AppCompatActivity {
     protected void onPause() {
         Log.d(TAG, "onPause");
 
-        if (btScanner != null)
-            btScanner.stopScan();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && wiFiNaNScanner != null)
-            wiFiNaNScanner.stopScan();
-        if (wiFiBeaconScanner != null)
-            wiFiBeaconScanner.stopScan();
+        receiver.stop();
 
         handler.removeCallbacks(runnableCode);
         if (mFusedLocationClient != null)
             mFusedLocationClient.removeLocationUpdates(locationCallback);
         super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        receiver.close();
+        if (logger != null)
+            logger.close();
+        super.onDestroy();
     }
 
     public void requestLocationPermission(int requestCode) {

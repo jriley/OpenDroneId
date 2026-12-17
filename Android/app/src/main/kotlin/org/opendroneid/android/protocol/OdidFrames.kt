@@ -8,9 +8,10 @@ package org.opendroneid.android.protocol
 
 /**
  * What one broadcast carried: the sender's message counter and the messages, with any message
- * pack already expanded.
+ * pack already expanded. [protocolVersion] is the outer message's version: the pack's own
+ * header for a message pack.
  */
-data class OdidFrame(val counter: Int, val messages: List<OdidMessage>)
+data class OdidFrame(val counter: Int, val messages: List<OdidMessage>, val protocolVersion: Int)
 
 /**
  * Reads [OdidFrame]s from each transport's wrapping. Each transport puts a one-byte message
@@ -75,12 +76,17 @@ object OdidFrames {
      * bytes (what `ScanResult.InformationElement.getBytes` returns): the OUI, the vendor type,
      * the counter, then the message pack.
      */
-    fun fromWifiVendorElement(element: ByteArray): OdidFrame? {
-        val isRemoteId = element.size > WIFI_OUI.size &&
+    fun fromWifiVendorElement(element: ByteArray): OdidFrame? =
+        if (isWifiRemoteIdElement(element)) frame(element, counterIndex = WIFI_COUNTER_INDEX) else null
+
+    /** Whether a vendor-specific element carries the Remote ID OUI and vendor type, whether or not it decodes. */
+    fun isWifiRemoteIdElement(element: ByteArray): Boolean =
+        element.size > WIFI_OUI.size &&
             WIFI_OUI.indices.all { element.u8(it) == WIFI_OUI[it] } &&
             element.u8(WIFI_OUI.size) == WIFI_VENDOR_TYPE
-        return if (isRemoteId) frame(element, counterIndex = WIFI_OUI.size + 1) else null
-    }
+
+    /** Where a vendor element's message counter sits, after the OUI and vendor type. */
+    const val WIFI_COUNTER_INDEX = 4
 
     /** Reads the service-specific info of a Wi-Fi Aware discovery: the counter, then the message pack. */
     fun fromNanServiceInfo(serviceInfo: ByteArray): OdidFrame? = frame(serviceInfo, counterIndex = 0)
@@ -89,5 +95,5 @@ object OdidFrames {
     private fun frame(data: ByteArray, counterIndex: Int): OdidFrame? =
         OdidParser.parseMessages(data, counterIndex + 1)
             .takeIf { it.isNotEmpty() }
-            ?.let { OdidFrame(data.u8(counterIndex), it) }
+            ?.let { OdidFrame(data.u8(counterIndex), it, data.u8(counterIndex + 1) and 0x0F) }
 }

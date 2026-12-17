@@ -26,6 +26,9 @@ sealed interface OdidMessage {
     /** The protocol version from the message header (its low four bits). */
     val protocolVersion: Int
 
+    /** The bytes the message was decoded from. */
+    val raw: RawMessage
+
     val isVersionSupported: Boolean get() = protocolVersion <= MAX_SUPPORTED_PROTOCOL_VERSION
 }
 
@@ -43,6 +46,7 @@ data class BasicId(
     val uasId: String?,
     /** All 20 ID bytes as upper-case hex, so an ID that does not decode as text can still be shown and matched. */
     val uasIdHex: String,
+    override val raw: RawMessage,
 ) : OdidMessage
 
 /** Location/Vector message (type 1): where the aircraft is and how it is moving. */
@@ -65,6 +69,7 @@ data class Location(
     /** Tenths of a second since the start of the current UTC hour. */
     val timestampDeciseconds: Int?,
     val timeAccuracySeconds: Double?,
+    override val raw: RawMessage,
 ) : OdidMessage
 
 /**
@@ -82,6 +87,7 @@ class Authentication(
     val timestamp: Long?,
     /** [PAGE_ZERO_DATA_SIZE] bytes on page 0, [PAGE_DATA_SIZE] bytes on every other page. */
     val pageData: ByteArray,
+    override val raw: RawMessage,
 ) : OdidMessage {
     override fun equals(other: Any?): Boolean =
         other is Authentication &&
@@ -98,8 +104,7 @@ class Authentication(
             .hashCode() * 31 + pageData.contentHashCode()
 
     override fun toString(): String =
-        "Authentication(v$protocolVersion, $authType, page=$pageNumber, last=$lastPageIndex, " +
-            "length=$length, timestamp=$timestamp, data=${pageData.toHex()})"
+        "Authentication(v$protocolVersion, $authType, page=$pageNumber, last=$lastPageIndex, length=$length, timestamp=$timestamp, data=${pageData.toHex()})"
 
     companion object {
         const val MAX_PAGES = 16
@@ -117,6 +122,7 @@ data class SelfId(
     val descriptionTypeCode: Int,
     /** The description, with any byte that does not decode shown as U+FFFD. */
     val description: String?,
+    override val raw: RawMessage,
 ) : OdidMessage
 
 /** System message (type 4): operator position, operating area and EU classification. */
@@ -134,6 +140,7 @@ data class SystemInfo(
     val operatorAltitudeGeoM: Double?,
     /** Seconds since 2019-01-01 UTC. */
     val timestamp: Long?,
+    override val raw: RawMessage,
 ) : OdidMessage {
     val timestampUnixSeconds: Long? get() = timestamp?.let { it + REMOTE_ID_EPOCH_UNIX_SECONDS }
 }
@@ -144,6 +151,7 @@ data class OperatorId(
     val operatorIdType: Int,
     /** The operator ID, with any byte that does not decode shown as U+FFFD. */
     val operatorId: String?,
+    override val raw: RawMessage,
 ) : OdidMessage
 
 enum class IdType(val code: Int) {

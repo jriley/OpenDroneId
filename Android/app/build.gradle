@@ -72,8 +72,12 @@ dependencies {
     implementation 'com.mikepenz:fastadapter-extensions-utils:5.7.0'
 
     // Lifecycle
+    implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.11.0'
     implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.11.0'
     implementation 'androidx.lifecycle:lifecycle-livedata-ktx:2.11.0'
+
+    // Coroutines
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0'
 
     // Maps & Location
     implementation 'com.google.android.gms:play-services-maps:20.0.0'
