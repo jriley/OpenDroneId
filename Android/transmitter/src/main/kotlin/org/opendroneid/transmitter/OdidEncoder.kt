@@ -98,6 +98,10 @@ object OdidEncoder {
     fun bluetoothServiceData(counter: Int, payload: ByteArray): ByteArray =
         byteArrayOf(APP_CODE.toByte(), (counter and 0xFF).toByte()) + payload
 
+    /** The service-specific info of a Wi-Fi Aware publish: counter, then a message pack. */
+    fun nanServiceInfo(counter: Int, pack: ByteArray): ByteArray =
+        byteArrayOf((counter and 0xFF).toByte()) + pack
+
     private const val UNKNOWN_ALTITUDE: Short = 0
 
     private fun header(type: Int): Byte = ((type shl 4) or PROTOCOL_VERSION).toByte()

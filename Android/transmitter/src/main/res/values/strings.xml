@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ODID Test Transmitter</string>
-    <string name="intro">Broadcasts a fake drone\'s Remote ID over Bluetooth, for testing a receiver on another phone. For testing only.</string>
+    <string name="intro">Broadcasts a fake drone\'s Remote ID over Bluetooth and Wi-Fi Aware, for testing a receiver on another phone. For testing only.</string>
     <string name="start">Start transmitting</string>
     <string name="stop">Stop transmitting</string>
-    <string name="needs_permission">Needs the Nearby devices permission to advertise.</string>
+    <string name="needs_permission">Needs the Nearby devices and Location permissions to transmit.</string>
     <string name="circling">circling 50 m around this phone</string>
     <string name="no_position">no position (no location fix or permission)</string>
-    <string name="status">Drone %1$s, %2$s\n\nBluetooth legacy (BT4): %3$s\nBluetooth long range (BT5): %4$s\nAdvertisements sent: %5$d</string>
+    <string name="status">Drone %1$s, %2$s\n\nBluetooth legacy (BT4): %3$s\nBluetooth long range (BT5): %4$s\nAdvertisements sent: %5$d\n\nWi-Fi Aware (NaN): %6$s\nPublishes sent: %7$d</string>
 </resources>

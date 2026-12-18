@@ -105,6 +105,16 @@ class OdidEncoderTest {
     }
 
     @Test
+    fun `wi-fi aware service info is the counter then the pack`() {
+        val pack = OdidEncoder.pack(listOf(OdidEncoder.basicId("X")))
+
+        val info = OdidEncoder.nanServiceInfo(counter = 257, pack = pack)
+
+        assertEquals(1, info.u8(0)) // 257 wraps to 1
+        assertArrayEquals(pack, info.copyOfRange(1, info.size))
+    }
+
+    @Test
     fun `a legacy advertisement fits in 31 bytes`() {
         // AD length + type (2), UUID (2), app code + counter (2), message (25).
         val adStructure = 2 + 2 + OdidEncoder.bluetoothServiceData(0, OdidEncoder.basicId("X")).size
