@@ -1,0 +1,95 @@
+/*
+ * Copyright (C) 2019 Intel Corporation
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ */
+plugins {
+    alias(libs.plugins.android.application)
+}
+
+val versionMajor = 3
+val versionMinor = 7
+val versionPatch = 0
+val appVersionName = "$versionMajor.$versionMinor.$versionPatch"
+val debugVersionSuffix = ".debug"
+
+// Set org.gradle.project.map in gradle.properties to "google_map" or "osm".
+val useGoogleMaps = providers.gradleProperty("org.gradle.project.map").orNull == "google_map"
+
+android {
+    namespace = "org.opendroneid.android"
+    compileSdk = 37
+
+    defaultConfig {
+        applicationId = "org.opendroneid.android"
+        minSdk = 23
+        targetSdk = 37
+        versionCode = versionMajor * 10000 + versionMinor * 100 + versionPatch
+        versionName = appVersionName
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField("boolean", "USE_GOOGLE_MAPS", useGoogleMaps.toString())
+    }
+
+    buildTypes {
+        debug {
+            versionNameSuffix = debugVersionSuffix
+            resValue("string", "app_version", appVersionName + debugVersionSuffix)
+        }
+        release {
+            resValue("string", "app_version", appVersionName)
+            isMinifyEnabled = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
+        resValues = true
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.encoding = "UTF-8"
+    options.compilerArgs.add("-Xlint:deprecation")
+}
+
+dependencies {
+    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.jar"))))
+
+    // UI
+    implementation(libs.material)
+    implementation(libs.androidx.recyclerview)
+    implementation(libs.androidx.appcompat)
+    implementation(libs.androidx.fragment)
+    implementation(libs.androidx.constraintlayout)
+    implementation(libs.androidx.preference)
+
+    // FastAdapter
+    implementation(libs.fastadapter)
+    implementation(libs.fastadapter.extensions.utils)
+
+    // Lifecycle
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.viewmodel.ktx)
+    implementation(libs.androidx.lifecycle.livedata.ktx)
+
+    // Coroutines
+    implementation(libs.kotlinx.coroutines.android)
+
+    // Maps & Location
+    implementation(libs.play.services.maps)
+    implementation(libs.play.services.location)
+    implementation(libs.osmdroid.android)
+
+    // Testing
+    testImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.espresso.core)
+}

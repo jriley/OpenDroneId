@@ -5,8 +5,10 @@ pluginManagement {
         gradlePluginPortal()
     }
 }
+
 plugins {
-    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+    // Settings plugins can't use the version catalog, so this version stays here.
+    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
 dependencyResolutionManagement {
@@ -14,8 +16,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven { url = "https://jitpack.io" }
+        maven { url = uri("https://jitpack.io") }
     }
 }
 
-include ':app'
+include(":app")
