@@ -68,6 +68,7 @@ class WifiBeaconScanner(
                     val results = scanResults()
                     val fresh = results.filter { (lastSeenMicros[it.BSSID] ?: Long.MIN_VALUE) < it.timestamp }
                     fresh.forEach { lastSeenMicros[it.BSSID] = it.timestamp }
+                    fresh.forEach { logger.trace { describe(it) } }
                     val sightings = fresh.flatMap(::toSightings)
                     logger.debug { "Wi-Fi scan: ${results.size} networks, ${fresh.size} new, ${sightings.size} Remote ID beacons" }
                     sightings.forEach { trySend(it) }
@@ -124,6 +125,15 @@ class WifiBeaconScanner(
                     frame = OdidFrames.fromWifiVendorElement(element),
                 )
             }
+
+    /** One network for the trace log: name, BSSID, band, signal and each vendor element's OUI and type. */
+    private fun describe(result: ScanResult): String {
+        val vendors = vendorElements(result).map { element ->
+            element.take(4).joinToString(":") { "%02X".format(it.toInt() and 0xFF) }
+        }
+        @Suppress("DEPRECATION") // SSID is deprecated for wifiSsid on API 33+, but fine for a log line.
+        return "Network \"${result.SSID}\" ${result.BSSID} ${result.frequency} MHz ${result.level} dBm, vendor elements (OUI:type) $vendors"
+    }
 
     /** The bodies of the result's vendor-specific information elements. */
     private fun vendorElements(result: ScanResult): List<ByteArray> =

@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.opendroneid.android.BuildConfig
 import org.opendroneid.android.log.LogWriter
 import org.opendroneid.android.protocol.LatLon
 import org.opendroneid.android.store.Drone
@@ -30,8 +31,13 @@ private val logger = KotlinLogging.logger {}
  *
  * Call [start] when the screen is visible and [stop] when it isn't, then [close] when done.
  */
-class RemoteIdReceiver(context: Context) {
+class RemoteIdReceiver @JvmOverloads constructor(
+    context: Context,
+    /** Also runs [BluetoothDiagnosticScanner], an unfiltered scan for troubleshooting. */
+    runDiagnosticScan: Boolean = BuildConfig.DEBUG,
+) {
     private val bluetooth = BluetoothRemoteIdScanner(context)
+    private val diagnostic = if (runDiagnosticScan) BluetoothDiagnosticScanner(bluetooth) else null
     private val wifiBeacon = WifiBeaconScanner(context)
     private val wifiAware = WifiAwareScanner(context)
     private val store = DroneStore(System::currentTimeMillis)
@@ -67,6 +73,7 @@ class RemoteIdReceiver(context: Context) {
                         store.expire()
                     }
                 }
+                diagnostic?.let { launch { it.run() } }
                 launch {
                     while (isActive) {
                         delay(SUMMARY_MILLIS)

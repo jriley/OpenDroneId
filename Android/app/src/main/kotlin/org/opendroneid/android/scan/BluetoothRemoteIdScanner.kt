@@ -80,7 +80,7 @@ class BluetoothRemoteIdScanner(private val context: Context) {
     private fun availableScanner(): BluetoothLeScanner? =
         adapter?.takeIf { it.isEnabled && hasScanPermission() }?.bluetoothLeScanner
 
-    private fun hasScanPermission(): Boolean =
+    internal fun hasScanPermission(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN) ==
             PackageManager.PERMISSION_GRANTED
@@ -97,7 +97,7 @@ class BluetoothRemoteIdScanner(private val context: Context) {
         return builder.build()
     }
 
-    private fun supportsLongRange(): Boolean =
+    internal fun supportsLongRange(): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             adapter?.let { it.isLeCodedPhySupported && it.isLeExtendedAdvertisingSupported } == true
 
@@ -146,7 +146,7 @@ class BluetoothRemoteIdScanner(private val context: Context) {
         else -> "unknown"
     }
 
-    private companion object {
+    internal companion object {
 
         /** 0xFFFA as a full 128-bit Bluetooth UUID. */
         val SERVICE_UUID: ParcelUuid = ParcelUuid.fromString("0000fffa-0000-1000-8000-00805f9b34fb")
