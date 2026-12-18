@@ -7,6 +7,7 @@
 package org.opendroneid.android.scan
 
 import android.content.Context
+import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -20,9 +21,12 @@ import org.opendroneid.android.protocol.LatLon
 import org.opendroneid.android.store.Drone
 import org.opendroneid.android.store.DroneStore
 
+private val logger = KotlinLogging.logger {}
+
 /**
  * Runs the Bluetooth, Wi-Fi beacon and Wi-Fi Aware scanners into one [DroneStore], and writes
  * every sighting to the CSV log when one is set. Everything runs on the main thread.
+ * Debug builds log every sighting, and every build logs a count per transport every 10 s.
  *
  * Call [start] when the screen is visible and [stop] when it isn't, then [close] when done.
  */
@@ -34,6 +38,9 @@ class RemoteIdReceiver(context: Context) {
     private val scope = MainScope()
     private var scanning: Job? = null
 
+    /** Sightings per transport since the last summary line. */
+    private val heard = IntArray(Transport.entries.size)
+
     /** Every drone in range. */
     val drones: StateFlow<List<Drone>> = store.state
 
@@ -42,7 +49,7 @@ class RemoteIdReceiver(context: Context) {
     var receiverPosition: LatLon? = null
 
     /** Where sightings are logged; null for no log. */
-    var logger: LogWriter? = null
+    var csvLog: LogWriter? = null
 
     val bluetoothAdapter get() = bluetooth.adapter
 
@@ -58,6 +65,12 @@ class RemoteIdReceiver(context: Context) {
                     while (isActive) {
                         delay(EXPIRE_CHECK_MILLIS)
                         store.expire()
+                    }
+                }
+                launch {
+                    while (isActive) {
+                        delay(SUMMARY_MILLIS)
+                        logSummary()
                     }
                 }
             }
@@ -78,11 +91,24 @@ class RemoteIdReceiver(context: Context) {
     }
 
     private fun onSighting(sighting: Sighting) {
+        heard[sighting.transport.ordinal]++
+        logger.debug { sighting.summary() }
         val drone = store.onSighting(sighting, receiverPosition)
-        logger?.log(sighting, drone?.distanceM)
+        csvLog?.log(sighting, drone?.distanceM)
+    }
+
+    /** One line per period, so a quiet log still shows that scanning runs and hears nothing. */
+    private fun logSummary() {
+        logger.info {
+            "Last ${SUMMARY_MILLIS / 1000} s: " +
+                Transport.entries.joinToString { "${it.logName} ${heard[it.ordinal]}" } +
+                "; ${store.state.value.size} drones"
+        }
+        heard.fill(0)
     }
 
     private companion object {
         const val EXPIRE_CHECK_MILLIS = 5_000L
+        const val SUMMARY_MILLIS = 10_000L
     }
 }

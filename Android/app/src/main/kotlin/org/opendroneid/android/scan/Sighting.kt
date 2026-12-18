@@ -6,7 +6,11 @@
  */
 package org.opendroneid.android.scan
 
+import org.opendroneid.android.protocol.BasicId
+import org.opendroneid.android.protocol.Location
 import org.opendroneid.android.protocol.OdidFrame
+import org.opendroneid.android.protocol.OdidMessage
+import org.opendroneid.android.protocol.toHex
 
 /** The radio a broadcast arrived on. [logName] is the name the CSV log and the screens use. */
 enum class Transport(val logName: String) {
@@ -38,3 +42,18 @@ class Sighting(
     val payload: ByteArray,
     val frame: OdidFrame?,
 )
+
+/**
+ * One line for the debug log: transport, address, signal, and what each message says, such as
+ * `BT4 AA:BB:CC:DD:EE:FF -61 dBm, counter 7: BasicId SERIAL_NUMBER 1581F5FJD239C00DH9K1, Location GROUND no position`.
+ */
+fun Sighting.summary(): String =
+    "${transport.logName} $address $rssi dBm, " +
+        (frame?.let { "counter ${it.counter}: " + it.messages.joinToString { message -> message.summary() } }
+            ?: "did not decode: ${payload.toHex()}")
+
+private fun OdidMessage.summary(): String = when (this) {
+    is BasicId -> "BasicId $idType ${uasId ?: uasIdHex}"
+    is Location -> "Location $status " + (position?.let { "${it.latitude},${it.longitude}" } ?: "no position")
+    else -> javaClass.simpleName
+}

@@ -83,6 +83,11 @@ dependencies {
     // Coroutines
     implementation(libs.kotlinx.coroutines.android)
 
+    // Logging: kotlin-logging at the call sites, logback-android as the SLF4J provider.
+    implementation(libs.kotlin.logging)
+    implementation(libs.slf4j.api)
+    implementation(libs.logback.android)
+
     // Maps & Location
     implementation(libs.play.services.maps)
     implementation(libs.play.services.location)

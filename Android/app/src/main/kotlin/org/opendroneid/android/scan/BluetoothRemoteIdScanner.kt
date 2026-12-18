@@ -20,12 +20,14 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.ParcelUuid
-import android.util.Log
 import androidx.core.content.ContextCompat
+import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import org.opendroneid.android.protocol.OdidFrames
+
+private val logger = KotlinLogging.logger {}
 
 /**
  * Scans for Remote ID over Bluetooth: legacy advertising, and extended advertising on the
@@ -49,19 +51,28 @@ class BluetoothRemoteIdScanner(private val context: Context) {
             }
 
             override fun onBatchScanResults(results: MutableList<ScanResult>) {
+                logger.debug { "Bluetooth batch of ${results.size} results" }
                 results.mapNotNull(::toSighting).forEach { trySend(it) }
             }
 
             override fun onScanFailed(errorCode: Int) {
-                Log.e(TAG, "Bluetooth scan failed, error $errorCode")
+                logger.error { "Bluetooth scan failed, error $errorCode (${scanFailureName(errorCode)})" }
                 close()
             }
         }
         if (scanner == null) {
-            Log.w(TAG, "Not scanning Bluetooth: adapter missing or off, or BLUETOOTH_SCAN not granted")
+            logger.warn {
+                "Not scanning Bluetooth: adapter ${if (adapter == null) "missing" else if (adapter.isEnabled) "on" else "off"}, " +
+                    "BLUETOOTH_SCAN ${if (hasScanPermission()) "granted" else "not granted"}"
+            }
             close()
         } else {
-            scanner.startScan(listOf(remoteIdFilter()), scanSettings(), callback)
+            val longRange = supportsLongRange()
+            logger.info {
+                "Bluetooth scan started for service data 0xFFFA starting 0D, " +
+                    if (longRange) "legacy and extended advertising on all PHYs (long range)" else "legacy advertising only"
+            }
+            scanner.startScan(listOf(remoteIdFilter()), scanSettings(longRange), callback)
         }
         awaitClose { scanner?.let { stopQuietly(it, callback) } }
     }
@@ -78,9 +89,9 @@ class BluetoothRemoteIdScanner(private val context: Context) {
     private fun remoteIdFilter(): ScanFilter =
         ScanFilter.Builder().setServiceData(SERVICE_UUID, byteArrayOf(OdidFrames.APP_CODE.toByte())).build()
 
-    private fun scanSettings(): ScanSettings {
+    private fun scanSettings(longRange: Boolean): ScanSettings {
         val builder = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
-        if (supportsLongRange()) {
+        if (longRange && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             builder.setLegacy(false).setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED)
         }
         return builder.build()
@@ -121,14 +132,21 @@ class BluetoothRemoteIdScanner(private val context: Context) {
             scanner.stopScan(callback)
         } catch (e: IllegalStateException) {
             // Bluetooth was turned off while scanning; the scan has already stopped.
-            Log.d(TAG, "stopScan after Bluetooth turned off", e)
+            logger.debug(e) { "stopScan after Bluetooth turned off" }
         } catch (e: SecurityException) {
-            Log.w(TAG, "stopScan without BLUETOOTH_SCAN", e)
+            logger.warn(e) { "stopScan without BLUETOOTH_SCAN" }
         }
     }
 
+    private fun scanFailureName(errorCode: Int): String = when (errorCode) {
+        ScanCallback.SCAN_FAILED_ALREADY_STARTED -> "already started"
+        ScanCallback.SCAN_FAILED_APPLICATION_REGISTRATION_FAILED -> "app registration failed, often too many scans started"
+        ScanCallback.SCAN_FAILED_INTERNAL_ERROR -> "internal error"
+        ScanCallback.SCAN_FAILED_FEATURE_UNSUPPORTED -> "feature unsupported"
+        else -> "unknown"
+    }
+
     private companion object {
-        const val TAG = "BluetoothRemoteId"
 
         /** 0xFFFA as a full 128-bit Bluetooth UUID. */
         val SERVICE_UUID: ParcelUuid = ParcelUuid.fromString("0000fffa-0000-1000-8000-00805f9b34fb")

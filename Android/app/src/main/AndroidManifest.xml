@@ -19,6 +19,7 @@
     <uses-feature android:name="android.hardware.wifi" />
 
     <application
+        android:name=".app.OpenDroneIdApplication"
         android:allowBackup="true"
         android:fullBackupOnly="true"
         android:icon="@mipmap/ic_launcher"

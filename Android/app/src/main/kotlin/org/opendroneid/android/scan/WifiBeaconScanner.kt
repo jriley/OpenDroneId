@@ -24,8 +24,8 @@ import android.content.pm.PackageManager
 import android.net.wifi.ScanResult
 import android.net.wifi.WifiManager
 import android.os.Build
-import android.util.Log
 import androidx.core.content.ContextCompat
+import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -33,6 +33,8 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.opendroneid.android.protocol.OdidFrames
+
+private val logger = KotlinLogging.logger {}
 
 /**
  * Scans for Remote ID in Wi-Fi beacons (vendor-specific element, OUI FA:0B:BC).
@@ -61,12 +63,16 @@ class WifiBeaconScanner(
         val lastSeenMicros = HashMap<String, Long>()
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                if (intent.getBooleanExtra(WifiManager.EXTRA_RESULTS_UPDATED, false)) {
-                    scanResults()
-                        .filter { (lastSeenMicros[it.BSSID] ?: Long.MIN_VALUE) < it.timestamp }
-                        .onEach { lastSeenMicros[it.BSSID] = it.timestamp }
-                        .flatMap(::toSightings)
-                        .forEach { trySend(it) }
+                val updated = intent.getBooleanExtra(WifiManager.EXTRA_RESULTS_UPDATED, false)
+                if (updated) {
+                    val results = scanResults()
+                    val fresh = results.filter { (lastSeenMicros[it.BSSID] ?: Long.MIN_VALUE) < it.timestamp }
+                    fresh.forEach { lastSeenMicros[it.BSSID] = it.timestamp }
+                    val sightings = fresh.flatMap(::toSightings)
+                    logger.debug { "Wi-Fi scan: ${results.size} networks, ${fresh.size} new, ${sightings.size} Remote ID beacons" }
+                    sightings.forEach { trySend(it) }
+                } else {
+                    logger.debug { "Wi-Fi scan finished without new results (throttled)" }
                 }
             }
         }
@@ -82,7 +88,7 @@ class WifiBeaconScanner(
                 }
             }
         } else {
-            Log.w(TAG, "Not scanning Wi-Fi beacons: no Wi-Fi")
+            logger.warn { "Not scanning Wi-Fi beacons: no Wi-Fi" }
             close()
         }
         awaitClose { if (isSupported) context.unregisterReceiver(receiver) }
@@ -91,7 +97,7 @@ class WifiBeaconScanner(
     @Suppress("DEPRECATION") // startScan is deprecated but still the only way to request a scan.
     private fun requestScan() {
         val started = wifiManager?.startScan() == true
-        Log.v(TAG, if (started) "Wi-Fi scan started" else "Wi-Fi scan refused (throttled or Wi-Fi off)")
+        logger.trace { if (started) "Wi-Fi scan started" else "Wi-Fi scan refused (throttled or Wi-Fi off)" }
     }
 
     @SuppressLint("MissingPermission") // Checked first.
@@ -101,7 +107,7 @@ class WifiBeaconScanner(
         ) {
             wifiManager?.scanResults.orEmpty()
         } else {
-            Log.w(TAG, "Wi-Fi scan results need ACCESS_FINE_LOCATION")
+            logger.warn { "Wi-Fi scan results need ACCESS_FINE_LOCATION" }
             emptyList()
         }
 
@@ -141,12 +147,11 @@ class WifiBeaconScanner(
                 .filter { it.javaClass.getField("id").getInt(it) == OdidFrames.WIFI_VENDOR_SPECIFIC_ELEMENT_ID }
                 .mapNotNull { it.javaClass.getField("bytes").get(it) as? ByteArray }
         } catch (e: ReflectiveOperationException) {
-            Log.w(TAG, "Can't read Wi-Fi information elements on this Android version", e)
+            logger.warn(e) { "Can't read Wi-Fi information elements on this Android version" }
             emptyList()
         }
 
     private companion object {
-        const val TAG = "WifiBeaconScanner"
         const val DEFAULT_SCAN_INTERVAL_MILLIS = 5_000L
     }
 }

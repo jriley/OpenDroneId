@@ -169,7 +169,7 @@ public class DebugActivity extends AppCompatActivity {
             if (enabled) {
                 createNewLogfile();
             } else {
-                receiver.setLogger(null);
+                receiver.setCsvLog(null);
                 if (logger != null)
                     logger.close();
                 logger = null;
@@ -228,7 +228,7 @@ public class DebugActivity extends AppCompatActivity {
         } catch (IOException e) {
             Log.e(TAG, "createNewLogfile: failed", e);
         }
-        receiver.setLogger(logger);
+        receiver.setCsvLog(logger);
     }
 
     @Override

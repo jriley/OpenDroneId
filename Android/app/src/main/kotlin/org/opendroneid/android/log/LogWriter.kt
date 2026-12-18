@@ -7,13 +7,14 @@
 package org.opendroneid.android.log
 
 import org.opendroneid.android.scan.Sighting
+import io.github.oshai.kotlinlogging.KotlinLogging
 import java.io.BufferedWriter
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import java.util.logging.Level
-import java.util.logging.Logger
+
+private val logger = KotlinLogging.logger {}
 
 /**
  * Writes sightings to a CSV file in [CsvLogFormat], on a background thread. Lines are flushed at
@@ -62,13 +63,11 @@ class LogWriter @Throws(IOException::class) constructor(file: File) {
         try {
             block()
         } catch (e: IOException) {
-            LOG.log(Level.WARNING, "CSV log $action failed", e)
+            logger.warn(e) { "CSV log $action failed" }
         }
     }
 
     companion object {
-        private val LOG = Logger.getLogger("LogWriter")
-
         /** Numbers each run of the log; the screen's Clear button starts a new session. */
         @Volatile
         @JvmStatic

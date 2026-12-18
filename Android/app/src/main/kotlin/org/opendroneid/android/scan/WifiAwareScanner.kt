@@ -22,14 +22,16 @@ import android.net.wifi.aware.WifiAwareManager
 import android.net.wifi.aware.WifiAwareSession
 import android.os.Build
 import android.os.SystemClock
-import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
+import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.emptyFlow
 import org.opendroneid.android.protocol.OdidFrames
+
+private val logger = KotlinLogging.logger {}
 
 /**
  * Scans for Remote ID over Wi-Fi Aware (NaN) by subscribing to the `org.opendroneid.remoteid`
@@ -59,7 +61,7 @@ class WifiAwareScanner(context: Context) {
 
         val discovery = object : DiscoverySessionCallback() {
             override fun onSubscribeStarted(session: SubscribeDiscoverySession) {
-                Log.i(TAG, "Subscribed to $SERVICE_NAME")
+                logger.info { "Wi-Fi Aware subscribed to $SERVICE_NAME" }
             }
 
             override fun onServiceDiscovered(peer: PeerHandle, serviceInfo: ByteArray, matchFilter: List<ByteArray>) {
@@ -76,7 +78,7 @@ class WifiAwareScanner(context: Context) {
             }
 
             override fun onSessionTerminated() {
-                Log.i(TAG, "Wi-Fi Aware subscribe session ended")
+                logger.info { "Wi-Fi Aware subscribe session ended" }
             }
         }
 
@@ -89,14 +91,14 @@ class WifiAwareScanner(context: Context) {
 
             override fun onAttachFailed() {
                 attaching = false
-                Log.w(TAG, "Wi-Fi Aware attach failed; trying again when it next becomes available")
+                logger.warn { "Wi-Fi Aware attach failed; trying again when it next becomes available" }
             }
         }
 
         fun attachIfAvailable() {
             when {
-                manager == null || manager.isAvailable.not() -> Log.i(TAG, "Wi-Fi Aware not available yet")
-                hasPermissions().not() -> Log.w(TAG, "Wi-Fi Aware needs NEARBY_WIFI_DEVICES and ACCESS_FINE_LOCATION")
+                manager == null || manager.isAvailable.not() -> logger.info { "Wi-Fi Aware not available yet" }
+                hasPermissions().not() -> logger.warn { "Wi-Fi Aware needs NEARBY_WIFI_DEVICES and ACCESS_FINE_LOCATION" }
                 session == null && attaching.not() -> {
                     attaching = true
                     manager.attach(attachCallback, null)
@@ -114,7 +116,7 @@ class WifiAwareScanner(context: Context) {
                 if (manager?.isAvailable == true) {
                     attachIfAvailable()
                 } else {
-                    Log.i(TAG, "Wi-Fi Aware became unavailable; closing the session")
+                    logger.info { "Wi-Fi Aware became unavailable; closing the session" }
                     closeSession()
                 }
             }
@@ -138,7 +140,6 @@ class WifiAwareScanner(context: Context) {
         ).all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
 
     private companion object {
-        const val TAG = "WifiAwareScanner"
         const val SERVICE_NAME = "org.opendroneid.remoteid"
     }
 }

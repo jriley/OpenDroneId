@@ -6,6 +6,7 @@
  */
 package org.opendroneid.android.store
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +23,8 @@ import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
+
+private val logger = KotlinLogging.logger {}
 
 /**
  * The drones currently in range, matched by broadcast ID.
@@ -71,6 +74,7 @@ class DroneStore(
         val cutoff = clockMillis() - expireAfterMillis
         val expired = drones.values.filter { it.lastSeenMillis < cutoff }.map { it.id }.toSet()
         if (expired.isNotEmpty()) {
+            logger.info { "Dropping drones not heard for ${expireAfterMillis / 1000} s: ${expired.joinToString { "#$it" }}" }
             expired.forEach(drones::remove)
             droneByAddress.values.removeAll(expired)
             droneByUasId.values.removeAll(expired)
@@ -97,12 +101,14 @@ class DroneStore(
             .sortedBy { it.id }
         return when (matches.size) {
             0 -> Drone(id = nextId++, firstSeenMillis = now, lastSeenMillis = now)
+                .also { logger.info { "New drone #${it.id} from $address, IDs ${ids.ifEmpty { "not yet known" }}" } }
             1 -> matches.single()
             else -> matches.drop(1).fold(matches.first()) { into, from -> merge(into, from) }
         }
     }
 
     private fun merge(into: Drone, from: Drone): Drone {
+        logger.info { "Drone #${from.id} is the same aircraft as #${into.id}; merging" }
         drones.remove(from.id)
         droneByAddress.repoint(from.id, into.id)
         droneByUasId.repoint(from.id, into.id)
