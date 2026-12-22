@@ -9,17 +9,11 @@
 !-->
 <resources>
     <string name="app_name">OpenDroneID</string>
-    <string name="bt_rationale">Bluetooth/Nearby Devices is needed for this app to work.</string>
-    <string name="nearby_not_granted">Nearby Devices/Bluetooth/Wi-Fi permission must be granted for this app to work.</string>
-    <string name="bt_not_supported">このデバイスはBluetoothに対応していません。</string>
-    <string name="bt_not_enabled_leaving">Bluetoothを有効にしないと、このアプリケーションは動作しません。</string>
-    <string name="wifi_not_enabled_leaving">WiFiを有効にしないと、このアプリケーションは動作しません。</string>
     <string name="info">情報</string>
 
     <string name="Clear">クリア</string>
     <string name="Help">ヘルプ</string>
     <string name="Log_enabled">Log有効</string>
-    <string name="Show_log_location">位置情報ログ閲覧</string>
 
     <string name="coded_phy_not_supported">Coded Phy非対応</string>
     <string name="coded_phy_supported">Coded Phy対応</string>
@@ -41,17 +35,12 @@
 
     <string name="copyright_osm">©https://www.openstreetmap.org/copyright contributors</string>
 
-    <string name="permission_rationale_location">位置情報アクセスを有効にしないと、このアプリケーションは動作しません。</string>
-    <string name="permission_required_toast">このアプリケーションを動作させるためには、位置情報の許可が必要です。</string>
 
     <string name="drone_icon_content_description">Droneアイコン</string>
 
     <string name="bluetooth_help_heading">Bluetooth</string>
-    <string name="bluetooth_help_text">サンプル</string>
     <string name="beacon_help_heading">Wi-Fi Beacon</string>
-    <string name="beacon_help_text">サンプル</string>
     <string name="nan_help_heading">Wi-Fi NaN</string>
-    <string name="nan_help_text">サンプル</string>
 
     <string name="Connection">接続情報</string>
     <string name="unknown">–</string>
@@ -130,4 +119,28 @@
     <string name="heard_now">今</string>
     <string name="heard_seconds_ago">%1$d 秒前</string>
     <string name="heard_minutes_ago">%1$d 分前</string>
+
+    <!-- Compose UI (steps 3 and 4) -->
+    <string name="nav_map">地図</string>
+    <string name="settings">設定</string>
+    <string name="back">戻る</string>
+    <string name="startup_permissions_missing">一部の権限がないため、一部の無線をスキャンできません。</string>
+    <string name="startup_grant">許可</string>
+    <string name="startup_open_settings">設定を開く</string>
+    <string name="startup_location_off">位置情報がオフです。スキャンには位置情報が必要です。</string>
+    <string name="startup_bluetooth_off">Bluetoothがオフです。</string>
+    <string name="startup_turn_on">オンにする</string>
+    <string name="drone_summary">%2$sから%1$s、%3$s、距離%4$s</string>
+    <string name="height_over_takeoff">離陸地点</string>
+    <string name="height_over_ground">地表</string>
+    <string name="detail_protocol">プロトコル</string>
+    <string name="detail_drone_gone">このドローンは範囲外になりました。</string>
+    <string name="settings_scanning">スキャン</string>
+    <string name="settings_csv_log">CSVログ</string>
+    <string name="settings_csv_log_failed">ログファイルを開けませんでした。</string>
+    <string name="settings_phone_support">この端末</string>
+    <string name="settings_version">バージョン</string>
+    <plurals name="drone_count">
+        <item quantity="other">ドローン %d 機</item>
+    </plurals>
 </resources>

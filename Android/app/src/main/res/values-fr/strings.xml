@@ -8,17 +8,11 @@
 !-->
 <resources>
     <string name="app_name">OpenDroneID</string>
-    <string name="bt_rationale">Bluetooth/Nearby Devices is needed for this app to work.</string>
-    <string name="nearby_not_granted">Nearby Devices/Bluetooth/Wi-Fi permission must be granted for this app to work.</string>
-    <string name="bt_not_supported">Le terminal ne gère pas le Bluetooth.</string>
-    <string name="bt_not_enabled_leaving">L\'application ne fonctionnera pas sans activer le Bluetooth.</string>
-    <string name="wifi_not_enabled_leaving">L\'application ne fonctionnera pas sans activer le WiFi.</string>
     <string name="info">INFO</string>
 
     <string name="Clear">Vider</string>
     <string name="Help">Aide</string>
     <string name="Log_enabled">Journalisation activée</string>
-    <string name="Show_log_location">Afficher l\'emplacement du journal</string>
 
     <string name="coded_phy_not_supported">Coded Phy non supporté</string>
     <string name="coded_phy_supported">Coded Phy supporté</string>
@@ -40,17 +34,12 @@
 
     <string name="copyright_osm">©https://www.openstreetmap.org/copyright contributors</string>
 
-    <string name="permission_rationale_location">Cette application ne fonctionnera pas sans activer l\'accès à la localisation.</string>
-    <string name="permission_required_toast">Une autorisation de localisation est requise pour que cette application fonctionne.</string>
 
     <string name="drone_icon_content_description">Icône de drone</string>
 
     <string name="bluetooth_help_heading">Bluetooth</string>
-    <string name="bluetooth_help_text">Échantillon</string>
     <string name="beacon_help_heading">Wi-Fi Beacon</string>
-    <string name="beacon_help_text">Échantillon</string>
     <string name="nan_help_heading">Wi-Fi NaN</string>
-    <string name="nan_help_text">Échantillon</string>
 
     <string name="Connection">Lien</string>
     <string name="unknown">–</string>
@@ -129,4 +118,30 @@
     <string name="heard_now">maintenant</string>
     <string name="heard_seconds_ago">il y a %1$d s</string>
     <string name="heard_minutes_ago">il y a %1$d min</string>
+
+    <!-- Compose UI (steps 3 and 4) -->
+    <string name="nav_map">Carte</string>
+    <string name="settings">Paramètres</string>
+    <string name="back">Retour</string>
+    <string name="startup_permissions_missing">Des autorisations manquent : certaines radios ne peuvent pas être scannées.</string>
+    <string name="startup_grant">Autoriser</string>
+    <string name="startup_open_settings">Ouvrir les paramètres</string>
+    <string name="startup_location_off">La localisation est désactivée. Le scan en a besoin.</string>
+    <string name="startup_bluetooth_off">Le Bluetooth est désactivé.</string>
+    <string name="startup_turn_on">Activer</string>
+    <string name="drone_summary">%1$s au-dessus du %2$s, %3$s, à %4$s</string>
+    <string name="height_over_takeoff">décollage</string>
+    <string name="height_over_ground">sol</string>
+    <string name="detail_protocol">Protocole</string>
+    <string name="detail_drone_gone">Ce drone n\'est plus à portée.</string>
+    <string name="settings_scanning">Scan</string>
+    <string name="settings_csv_log">Journal CSV</string>
+    <string name="settings_csv_log_failed">Impossible d\'ouvrir le fichier journal.</string>
+    <string name="settings_phone_support">Ce téléphone</string>
+    <string name="settings_version">Version</string>
+    <plurals name="drone_count">
+        <item quantity="one">%d drone</item>
+        <item quantity="many">%d drones</item>
+        <item quantity="other">%d drones</item>
+    </plurals>
 </resources>
