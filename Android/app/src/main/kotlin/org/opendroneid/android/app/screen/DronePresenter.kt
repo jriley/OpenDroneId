@@ -2,7 +2,7 @@ package org.opendroneid.android.app.screen
 
 import org.opendroneid.android.R
 import org.opendroneid.android.app.HeardAgo
-import org.opendroneid.android.app.ScanViewModel.CsvLogState
+import org.opendroneid.android.log.CsvLogState
 import org.opendroneid.android.protocol.HeightType
 import org.opendroneid.android.protocol.LatLon
 import org.opendroneid.android.store.Drone
@@ -51,6 +51,7 @@ class DronePresenter(private val strings: ScreenText, private val text: DroneTex
     /** Where the CSV log is being written, or why it isn't. */
     fun csvLog(state: CsvLogState): String = when (state) {
         CsvLogState.Off -> strings.get(R.string.Logging_not_activated)
+        CsvLogState.Opening -> ""
         CsvLogState.Failed -> strings.get(R.string.settings_csv_log_failed)
         is CsvLogState.Writing -> strings.get(R.string.Logging_to) + state.file.path
     }

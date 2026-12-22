@@ -7,7 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
 import org.opendroneid.android.R
-import org.opendroneid.android.app.ScanViewModel.CsvLogState
+import org.opendroneid.android.log.CsvLogState
 import org.opendroneid.android.protocol.LatLon
 import org.opendroneid.android.scan.Transport
 import org.opendroneid.android.store.Drone

@@ -44,6 +44,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import org.opendroneid.android.R
 import org.opendroneid.android.app.ScanViewModel
+import org.opendroneid.android.app.screen.ScreenViewModel
 import org.opendroneid.android.ui.drone.DetailScreenState
 import org.opendroneid.android.ui.drone.DroneDetailScreen
 import org.opendroneid.android.ui.map.GoogleMapType
@@ -61,7 +62,7 @@ import org.opendroneid.android.ui.startup.StartupViewModel
  * after it hides.
  */
 @Composable
-fun OpenDroneIdApp(scan: ScanViewModel, startup: StartupViewModel) {
+fun OpenDroneIdApp(scan: ScanViewModel, screens: ScreenViewModel, startup: StartupViewModel) {
     val backStack = rememberSaveable(saver = Destination.BackStackSaver) { SnapshotStateList<Destination>().apply { add(Destination.Map) } }
     val readiness by startup.readiness.collectAsStateWithLifecycle()
     val requestPermissions = rememberPermissionRequest(startup, onAnswered = scan::onReadyToScan)
@@ -93,13 +94,13 @@ fun OpenDroneIdApp(scan: ScanViewModel, startup: StartupViewModel) {
                 predictivePopTransitionSpec = ScreenTransitions.predictivePop(),
                 entryProvider = entryProvider {
                     entry<Destination.Map>(metadata = ScreenTransitions.tab(Destination.topLevel.indexOf(Destination.Map))) {
-                        val state by scan.mapScreen.collectAsStateWithLifecycle()
-                        val settings by scan.settings.collectAsStateWithLifecycle()
+                        val state by screens.mapScreen.collectAsStateWithLifecycle()
+                        val settings by screens.settings.collectAsStateWithLifecycle()
                         MapScreen(
                             state = state,
-                            cameraTargets = scan.cameraTargets,
+                            cameraTargets = screens.cameraTargets,
                             googleMapType = settings.googleMapType,
-                            actions = mapScreenActions(scan) { id -> backStack.add(Destination.DroneDetail(id)) },
+                            actions = mapScreenActions(scan, screens) { id -> backStack.add(Destination.DroneDetail(id)) },
                             banner = { ReadinessBanner(readiness, onRequestPermissions = requestPermissions) },
                             modifier = aboveBar,
                         )
@@ -108,11 +109,11 @@ fun OpenDroneIdApp(scan: ScanViewModel, startup: StartupViewModel) {
                         ComingSoonScreen(aboveBar)
                     }
                     entry<Destination.Settings>(metadata = ScreenTransitions.tab(Destination.topLevel.indexOf(Destination.Settings))) {
-                        val settings by scan.settings.collectAsStateWithLifecycle()
-                        SettingsScreen(settings, settingsActions(scan), aboveBar)
+                        val settings by screens.settings.collectAsStateWithLifecycle()
+                        SettingsScreen(settings, settingsActions(scan, screens), aboveBar)
                     }
                     entry<Destination.DroneDetail> { destination ->
-                        val details = remember(destination.droneId) { scan.details(destination.droneId) }
+                        val details = remember(destination.droneId) { screens.details(destination.droneId) }
                         val state by details.collectAsStateWithLifecycle(DetailScreenState.Loading)
                         DroneDetailScreen(state, onBack = { backStack.removeLastOrNull() })
                     }
@@ -158,20 +159,20 @@ private fun rememberPermissionRequest(startup: StartupViewModel, onAnswered: () 
 private fun Activity?.shouldExplain(permission: String): Boolean = this?.shouldShowRequestPermissionRationale(permission) == true
 
 @Composable
-private fun mapScreenActions(scan: ScanViewModel, onOpenDetails: (Long) -> Unit): MapScreenActions =
-    remember(scan, onOpenDetails) {
+private fun mapScreenActions(scan: ScanViewModel, screens: ScreenViewModel, onOpenDetails: (Long) -> Unit): MapScreenActions =
+    remember(scan, screens, onOpenDetails) {
         object : MapScreenActions {
             override fun clear() = scan.clear()
 
-            override fun select(droneId: Long) = scan.selectDrone(droneId)
+            override fun select(droneId: Long) = screens.selectDrone(droneId)
 
             override fun openDetails(droneId: Long) = onOpenDetails(droneId)
         }
     }
 
 @Composable
-private fun settingsActions(scan: ScanViewModel): SettingsActions =
-    remember(scan) {
+private fun settingsActions(scan: ScanViewModel, screens: ScreenViewModel): SettingsActions =
+    remember(scan, screens) {
         object : SettingsActions {
             override fun setBluetoothScan(on: Boolean) = scan.setBluetoothEnabled(on)
 
@@ -179,7 +180,7 @@ private fun settingsActions(scan: ScanViewModel): SettingsActions =
 
             override fun setCsvLog(on: Boolean) = scan.setCsvLogEnabled(on)
 
-            override fun setGoogleMapType(type: GoogleMapType) = scan.setGoogleMapType(type)
+            override fun setGoogleMapType(type: GoogleMapType) = screens.setGoogleMapType(type)
         }
     }
 

@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.opendroneid.android.log.CsvLogState
 import org.opendroneid.android.log.LogWriter
 import org.opendroneid.android.protocol.LatLon
 import org.opendroneid.android.store.Drone
@@ -37,7 +38,8 @@ private val logger = KotlinLogging.logger {}
  * time, off the main thread by default. Debug builds log every sighting, and every build logs
  * a count per transport every 10 s.
  *
- * Call [start] when the screen is visible and [stop] when it isn't, then [close] when done.
+ * Call [start] when the screen is visible and [stop] when it isn't. The application holds one for
+ * the whole process, so the scanning and the screens share it.
  * Bluetooth and Wi-Fi Aware scanning can each be switched off on their own while it runs.
  */
 class RemoteIdReceiver(
@@ -69,7 +71,18 @@ class RemoteIdReceiver(
 
     /** Where sightings are logged; null for no log. */
     @Volatile
-    var csvLog: LogWriter? = null
+    private var csvWriter: LogWriter? = null
+
+    private val _csvLog = MutableStateFlow<CsvLogState>(CsvLogState.Off)
+
+    /** Whether sightings are written to a CSV log, and where. */
+    val csvLog: StateFlow<CsvLogState> = _csvLog.asStateFlow()
+
+    /** Writes every sighting to [writer] from now on, or to nothing when it's null. */
+    fun logTo(state: CsvLogState, writer: LogWriter? = null) {
+        csvWriter = writer
+        _csvLog.value = state
+    }
 
     fun setBluetoothEnabled(enabled: Boolean) {
         logger.info { "RemoteIdReceiver.setBluetoothEnabled: enabled:$enabled" }
@@ -128,7 +141,7 @@ class RemoteIdReceiver(
         heard[sighting.transport.ordinal]++
         logger.debug { sighting.summary() }
         val drone = store.onSighting(sighting, receiverPosition)
-        csvLog?.log(sighting, drone?.distanceM)
+        csvWriter?.log(sighting, drone?.distanceM)
     }
 
     /** [sightings] while this is true; switching it off cancels the scan underneath. */
