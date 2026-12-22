@@ -80,6 +80,8 @@ dependencies {
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
     debugImplementation(libs.compose.ui.tooling)
+    debugImplementation(libs.compose.runtime.tracing)
+    debugImplementation(libs.tracing.perfetto.binary)
 
     // Lifecycle
     implementation(libs.androidx.lifecycle.runtime.ktx)
