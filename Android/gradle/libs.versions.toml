@@ -8,6 +8,7 @@ constraintlayout = "2.2.1"
 preference = "1.2.1"
 fastadapter = "5.7.0"
 lifecycle = "2.11.0"
+annotation = "1.9.1"
 activity = "1.8.1"
 coroutines = "1.9.0"
 playServicesMaps = "20.0.0"
@@ -29,6 +30,7 @@ androidx-constraintlayout = { module = "androidx.constraintlayout:constraintlayo
 androidx-preference = { module = "androidx.preference:preference", version.ref = "preference" }
 fastadapter = { module = "com.mikepenz:fastadapter", version.ref = "fastadapter" }
 fastadapter-extensions-utils = { module = "com.mikepenz:fastadapter-extensions-utils", version.ref = "fastadapter" }
+androidx-annotation = { module = "androidx.annotation:annotation", version.ref = "annotation" }
 androidx-activity-ktx = { module = "androidx.activity:activity-ktx", version.ref = "activity" }
 androidx-lifecycle-runtime-ktx = { module = "androidx.lifecycle:lifecycle-runtime-ktx", version.ref = "lifecycle" }
 androidx-lifecycle-viewmodel-ktx = { module = "androidx.lifecycle:lifecycle-viewmodel-ktx", version.ref = "lifecycle" }
@@ -47,3 +49,4 @@ androidx-test-espresso-core = { module = "androidx.test.espresso:espresso-core",
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }

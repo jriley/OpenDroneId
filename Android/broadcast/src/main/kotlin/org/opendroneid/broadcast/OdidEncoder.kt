@@ -1,12 +1,9 @@
-package org.opendroneid.transmitter
+package org.opendroneid.broadcast
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
-
-/** A point on Earth, with altitude above the WGS84 ellipsoid when known. */
-data class Position(val latitude: Double, val longitude: Double, val altitudeM: Double? = null)
 
 /**
  * Builds ASTM F3411 Remote ID messages (25 bytes, little-endian), the inverse of the receiver

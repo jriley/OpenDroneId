@@ -1,6 +1,6 @@
 /*
- * Test transmitter: broadcasts a fake drone's Remote ID over Bluetooth, to test the receiver app
- * from a second phone. Its own package, so it installs next to any OpenDroneID receiver build.
+ * Test transmitter: broadcasts a fake drone's Remote ID over Bluetooth and Wi-Fi Aware (with the
+ * :broadcast module), to test the receiver app from a second phone. Its own package, so it installs next to any OpenDroneID receiver build.
  */
 plugins {
     alias(libs.plugins.android.application)
@@ -26,12 +26,13 @@ android {
 }
 
 dependencies {
+    implementation(project(":broadcast"))
     implementation(libs.androidx.activity.ktx)
+    implementation(libs.androidx.lifecycle.viewmodel.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlin.logging)
     implementation(libs.slf4j.api)
     implementation(libs.logback.android)
 
-    testImplementation(libs.junit)
 }

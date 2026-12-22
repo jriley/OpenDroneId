@@ -1,4 +1,4 @@
-package org.opendroneid.transmitter
+package org.opendroneid.broadcast
 
 import kotlin.math.PI
 import kotlin.math.cos

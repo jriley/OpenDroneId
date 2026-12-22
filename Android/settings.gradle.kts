@@ -17,3 +17,4 @@ dependencyResolutionManagement {
 
 include(":app")
 include(":transmitter")
+include(":broadcast")

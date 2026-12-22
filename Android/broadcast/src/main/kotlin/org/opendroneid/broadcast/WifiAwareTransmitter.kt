@@ -1,4 +1,4 @@
-package org.opendroneid.transmitter
+package org.opendroneid.broadcast
 
 import android.annotation.SuppressLint
 import android.net.wifi.aware.AttachCallback
@@ -7,6 +7,8 @@ import android.net.wifi.aware.PublishConfig
 import android.net.wifi.aware.PublishDiscoverySession
 import android.net.wifi.aware.WifiAwareManager
 import android.net.wifi.aware.WifiAwareSession
+import android.os.Build
+import androidx.annotation.RequiresApi
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -27,14 +29,15 @@ private val logger = KotlinLogging.logger {}
  * After [stop] nothing stays on the air: each start gets its own callbacks, and a session or
  * publish that only arrives after [stop] is closed at once.
  */
+@RequiresApi(Build.VERSION_CODES.O)
 internal class WifiAwareTransmitter(
     private val manager: WifiAwareManager?,
     private val drone: FakeDrone,
     private val scope: CoroutineScope,
     private val packMillis: Long = 1_000,
-) : Transmitter {
-    private val _status = MutableStateFlow(Status())
-    val status: StateFlow<Status> = _status.asStateFlow()
+) : Transmitter<WifiAwareStatus> {
+    private val _status = MutableStateFlow(WifiAwareStatus())
+    override val status: StateFlow<WifiAwareStatus> = _status.asStateFlow()
 
     /** The current start's callbacks; null when stopped. */
     private var attempt: Attempt? = null
@@ -58,7 +61,7 @@ internal class WifiAwareTransmitter(
     override fun stop() {
         attempt?.close()
         attempt = null
-        update { Status() }
+        update { WifiAwareStatus() }
     }
 
     private suspend fun refresh(publish: PublishDiscoverySession) {
@@ -78,11 +81,9 @@ internal class WifiAwareTransmitter(
             .build()
     }
 
-    private fun update(change: Status.() -> Status) {
+    private fun update(change: WifiAwareStatus.() -> WifiAwareStatus) {
         _status.value = _status.value.change()
     }
-
-    data class Status(val state: String = "stopped", val publishes: Int = 0)
 
     /** One start: attach, publish, refresh until [close]. */
     private inner class Attempt : AttachCallback() {

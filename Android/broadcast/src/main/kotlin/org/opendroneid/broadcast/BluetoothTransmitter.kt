@@ -1,4 +1,4 @@
-package org.opendroneid.transmitter
+package org.opendroneid.broadcast
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
@@ -8,7 +8,9 @@ import android.bluetooth.le.AdvertisingSet
 import android.bluetooth.le.AdvertisingSetCallback
 import android.bluetooth.le.AdvertisingSetParameters
 import android.bluetooth.le.BluetoothLeAdvertiser
+import android.os.Build
 import android.os.ParcelUuid
+import androidx.annotation.RequiresApi
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -28,15 +30,16 @@ private val logger = KotlinLogging.logger {}
  * The caller checks BLUETOOTH_ADVERTISE before [start]. After [stop] nothing stays on the air:
  * each start gets its own callbacks, and a set that only starts after [stop] is stopped at once.
  */
+@RequiresApi(Build.VERSION_CODES.O)
 internal class BluetoothTransmitter(
     private val adapter: BluetoothAdapter?,
     private val drone: FakeDrone,
     private val scope: CoroutineScope,
     private val rotateMillis: Long = 200,
     private val packMillis: Long = 1_000,
-) : Transmitter {
-    private val _status = MutableStateFlow(Status())
-    val status: StateFlow<Status> = _status.asStateFlow()
+) : Transmitter<BluetoothStatus> {
+    private val _status = MutableStateFlow(BluetoothStatus())
+    override val status: StateFlow<BluetoothStatus> = _status.asStateFlow()
 
     /** The current start; null when stopped. */
     private var attempt: Attempt? = null
@@ -63,10 +66,10 @@ internal class BluetoothTransmitter(
     override fun stop() {
         attempt?.close()
         attempt = null
-        update { Status() }
+        update { BluetoothStatus() }
     }
 
-    private fun Status.labeled(slot: Slot, label: String): Status = when (slot) {
+    private fun BluetoothStatus.labeled(slot: Slot, label: String): BluetoothStatus = when (slot) {
         Slot.LEGACY -> copy(legacy = label)
         Slot.LONG_RANGE -> copy(longRange = label)
     }
@@ -85,7 +88,7 @@ internal class BluetoothTransmitter(
             .build()
     }
 
-    private fun update(change: Status.() -> Status) {
+    private fun update(change: BluetoothStatus.() -> BluetoothStatus) {
         _status.value = _status.value.change()
     }
 
@@ -97,8 +100,6 @@ internal class BluetoothTransmitter(
         AdvertisingSetCallback.ADVERTISE_FAILED_FEATURE_UNSUPPORTED -> "feature unsupported"
         else -> "status $status"
     }
-
-    data class Status(val legacy: String = "stopped", val longRange: String = "stopped", val advertisements: Int = 0)
 
     /** One start: its advertising sets, their callbacks and the rotation, until [close]. */
     @SuppressLint("MissingPermission") // The caller checks BLUETOOTH_ADVERTISE.

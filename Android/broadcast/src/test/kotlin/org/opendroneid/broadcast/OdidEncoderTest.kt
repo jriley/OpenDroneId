@@ -1,4 +1,4 @@
-package org.opendroneid.transmitter
+package org.opendroneid.broadcast
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals

@@ -96,6 +96,8 @@ dependencies {
     // Testing
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    // The test transmitter's encoder, to check that what it sends is what the receiver reads.
+    testImplementation(project(":broadcast"))
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.espresso.core)
 }

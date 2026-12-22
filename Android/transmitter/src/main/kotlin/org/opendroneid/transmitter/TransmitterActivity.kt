@@ -1,13 +1,6 @@
 package org.opendroneid.transmitter
 
 import android.Manifest
-import android.annotation.SuppressLint
-import android.bluetooth.BluetoothManager
-import android.content.pm.PackageManager
-import android.location.Location
-import android.location.LocationManager
-import android.net.wifi.aware.WifiAwareManager
-import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.WindowManager
@@ -16,33 +9,45 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.annotation.StringRes
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import org.opendroneid.broadcast.BroadcastState
+import org.opendroneid.broadcast.Transport
 
 /**
  * Debug tool: makes this phone broadcast a fake drone's Remote ID over Bluetooth and Wi-Fi
  * Aware, each started and stopped on its own, to test the receiver app on another phone.
- * Keep the screen on while it runs.
+ * Keep the screen on while it runs. The broadcast lives in [TransmitterViewModel], so it keeps
+ * going through a rotation.
  */
 class TransmitterActivity : ComponentActivity() {
-    /** The drone being transmitted; null when no transport is running. */
-    private val session = MutableStateFlow<Session?>(null)
-
-    /** Why the last start didn't happen, shown above the status until the next start. */
-    private val notice = MutableStateFlow<String?>(null)
+    private val viewModel: TransmitterViewModel by viewModels { TransmitterViewModel.Factory }
     private lateinit var status: TextView
     private lateinit var toggles: Map<Transport, Button>
 
-    @OptIn(ExperimentalCoroutinesApi::class)
+    private val Transport.startLabel: Int
+        @StringRes get() = when (this) {
+            Transport.BLUETOOTH -> R.string.start_bluetooth
+            Transport.WIFI_AWARE -> R.string.start_wifi_aware
+        }
+
+    private val Transport.stopLabel: Int
+        @StringRes get() = when (this) {
+            Transport.BLUETOOTH -> R.string.stop_bluetooth
+            Transport.WIFI_AWARE -> R.string.stop_wifi_aware
+        }
+
+    private val Transport.needsPermission: Int
+        @StringRes get() = when (this) {
+            Transport.BLUETOOTH -> R.string.needs_bluetooth_permission
+            Transport.WIFI_AWARE -> R.string.needs_wifi_aware_permission
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -60,33 +65,20 @@ class TransmitterActivity : ComponentActivity() {
         )
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                session
-                    .flatMapLatest { current ->
-                        current?.let { combine(it.bluetooth.status, it.wifiAware.status) { bt, aware -> statusText(current, bt, aware) } }
-                            ?: flowOf(getString(R.string.not_transmitting))
-                    }
-                    .combine(notice) { text, message -> message?.let { "$it\n\n$text" } ?: text }
-                    .collect { text ->
-                        status.text = text
-                        // Here too, because a transport can end on its own (Wi-Fi Aware session ended).
-                        updateToggles()
-                    }
+                viewModel.broadcast.combine(viewModel.notice, ::render).collect {}
             }
         }
     }
 
-    override fun onDestroy() {
-        session.value?.let { current -> Transport.entries.forEach { current[it].stop() } }
-        super.onDestroy()
-    }
-
     /** A start/stop button with its own permission request, so the result knows which transport asked. */
     private fun toggle(transport: Transport): Button {
-        val permissionRequest = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { start(transport) }
+        val permissionRequest = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            viewModel.start(transport)
+        }
         return Button(this).apply {
             setOnClickListener {
                 if (isRunning(transport)) {
-                    stop(transport)
+                    viewModel.stop(transport)
                 } else {
                     // Location too, for the drone's position, even where the transport doesn't need it.
                     permissionRequest.launch((transport.requiredPermissions + Manifest.permission.ACCESS_FINE_LOCATION).distinct().toTypedArray())
@@ -95,103 +87,38 @@ class TransmitterActivity : ComponentActivity() {
         }
     }
 
-    private fun isRunning(transport: Transport): Boolean = session.value?.get(transport)?.isRunning == true
-
-    private fun start(transport: Transport) {
-        if (transport.requiredPermissions.all(::isGranted)) {
-            notice.value = null
-            // A session whose transports all ended on their own is replaced too, for a fresh position.
-            (session.value?.takeIf { it.isActive } ?: newSession().also { session.value = it })[transport].start()
-        } else {
-            notice.value = getString(transport.needsPermission)
+    private fun render(broadcast: BroadcastState, notice: TransmitterViewModel.Notice) {
+        val text = statusText(broadcast)
+        status.text = when (notice) {
+            is TransmitterViewModel.Notice.NeedsPermission -> "${getString(notice.transport.needsPermission)}\n\n$text"
+            TransmitterViewModel.Notice.None -> text
         }
-        updateToggles()
+        updateToggles(broadcast)
     }
 
-    /** Stops one transport; once both are stopped, the next start takes a fresh position. */
-    private fun stop(transport: Transport) {
-        session.value?.let { current ->
-            current[transport].stop()
-            if (current.isActive.not()) session.value = null
-        }
-        updateToggles()
-    }
-
-    private fun newSession(): Session {
-        val center = lastKnownPosition()
-        val drone = FakeDrone(center)
-        val awareManager = getSystemService(WifiAwareManager::class.java)
-            ?.takeIf { packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI_AWARE) }
-        return Session(
-            center = center,
-            bluetooth = BluetoothTransmitter(getSystemService(BluetoothManager::class.java)?.adapter, drone, lifecycleScope),
-            wifiAware = WifiAwareTransmitter(awareManager, drone, lifecycleScope),
-        )
-    }
+    private fun isRunning(transport: Transport): Boolean =
+        (viewModel.broadcast.value as? BroadcastState.Active)?.running?.contains(transport) == true
 
     /** Called on every status change (several a second), so it only touches a button whose label changes. */
-    private fun updateToggles() {
+    private fun updateToggles(broadcast: BroadcastState) {
+        val running = (broadcast as? BroadcastState.Active)?.running.orEmpty()
         toggles.forEach { (transport, button) ->
-            val label = getString(if (isRunning(transport)) transport.stop else transport.start)
+            val label = getString(if (transport in running) transport.stopLabel else transport.startLabel)
             if (button.text != label) button.text = label
         }
     }
 
-    private fun statusText(current: Session, bluetooth: BluetoothTransmitter.Status, aware: WifiAwareTransmitter.Status): String =
-        getString(
+    private fun statusText(broadcast: BroadcastState): String = when (broadcast) {
+        BroadcastState.Idle -> getString(R.string.not_transmitting)
+        is BroadcastState.Active -> getString(
             R.string.status,
-            FakeDrone.DEFAULT_SERIAL,
-            current.center?.let { getString(R.string.circling) } ?: getString(R.string.no_position),
-            bluetooth.legacy,
-            bluetooth.longRange,
-            bluetooth.advertisements,
-            aware.state,
-            aware.publishes,
+            broadcast.serial,
+            getString(if (broadcast.hasPosition) R.string.circling else R.string.no_position),
+            broadcast.bluetooth.legacy,
+            broadcast.bluetooth.longRange,
+            broadcast.bluetooth.advertisements,
+            broadcast.wifiAware.state,
+            broadcast.wifiAware.publishes,
         )
-
-    private fun isGranted(permission: String): Boolean =
-        ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
-
-    /** The newest last-known fix from any provider, or null without permission or a fix. */
-    @SuppressLint("MissingPermission") // Checked first.
-    private fun lastKnownPosition(): Position? =
-        getSystemService(LocationManager::class.java)
-            ?.takeIf { isGranted(Manifest.permission.ACCESS_FINE_LOCATION) }
-            ?.let { manager -> manager.allProviders.mapNotNull(manager::getLastKnownLocation).maxByOrNull(Location::getTime) }
-            ?.let { Position(it.latitude, it.longitude, it.altitude.takeIf { _ -> it.hasAltitude() }) }
-
-    private enum class Transport(
-        @StringRes val start: Int,
-        @StringRes val stop: Int,
-        @StringRes val needsPermission: Int,
-        /** What the transport can't run without. */
-        val requiredPermissions: List<String>,
-    ) {
-        BLUETOOTH(
-            R.string.start_bluetooth,
-            R.string.stop_bluetooth,
-            R.string.needs_bluetooth_permission,
-            listOfNotNull(Manifest.permission.BLUETOOTH_ADVERTISE.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.S }),
-        ),
-        WIFI_AWARE(
-            R.string.start_wifi_aware,
-            R.string.stop_wifi_aware,
-            R.string.needs_wifi_aware_permission,
-            listOfNotNull(
-                Manifest.permission.NEARBY_WIFI_DEVICES.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU },
-                Manifest.permission.ACCESS_FINE_LOCATION,
-            ),
-        ),
-    }
-
-    /** One fake drone and its two transmitters, made when the first transport starts. */
-    private class Session(val center: Position?, val bluetooth: BluetoothTransmitter, val wifiAware: WifiAwareTransmitter) {
-        val isActive: Boolean
-            get() = Transport.entries.any { this[it].isRunning }
-
-        operator fun get(transport: Transport): Transmitter = when (transport) {
-            Transport.BLUETOOTH -> bluetooth
-            Transport.WIFI_AWARE -> wifiAware
-        }
     }
 }
