@@ -7,7 +7,6 @@
 package org.opendroneid.android.scan
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
@@ -42,7 +41,6 @@ class BluetoothRemoteIdScanner(private val context: Context) {
      * Sightings while collected. Completes at once, after logging why, when Bluetooth is off or
      * BLUETOOTH_SCAN is not granted; collect again once that changes.
      */
-    @SuppressLint("MissingPermission") // availableScanner() checks BLUETOOTH_SCAN.
     fun sightings(): Flow<Sighting> = callbackFlow {
         val scanner = availableScanner()
         val callback = object : ScanCallback() {
@@ -51,55 +49,51 @@ class BluetoothRemoteIdScanner(private val context: Context) {
             }
 
             override fun onBatchScanResults(results: MutableList<ScanResult>) {
-                logger.debug { "Bluetooth batch of ${results.size} results" }
+                logger.debug { "BluetoothRemoteIdScanner.onBatchScanResults: results.size:${results.size}" }
                 results.mapNotNull(::toSighting).forEach { trySend(it) }
             }
 
             override fun onScanFailed(errorCode: Int) {
-                logger.error { "Bluetooth scan failed, error $errorCode (${scanFailureName(errorCode)})" }
+                logger.error { "BluetoothRemoteIdScanner.onScanFailed: errorCode:${scanFailureName(errorCode)}" }
                 close()
             }
         }
+
         if (scanner == null) {
-            logger.warn {
-                "Not scanning Bluetooth: adapter ${if (adapter == null) "missing" else if (adapter.isEnabled) "on" else "off"}, " +
-                    "BLUETOOTH_SCAN ${if (hasScanPermission()) "granted" else "not granted"}"
-            }
+            logger.warn { "BluetoothRemoteIdScanner.sightings: isEnabled:${adapter?.isEnabled}, hasScanPermission:${hasScanPermission()}" }
             close()
         } else {
-            val longRange = supportsLongRange()
-            logger.info {
-                "Bluetooth scan started for service data 0xFFFA starting 0D, " +
-                    if (longRange) "legacy and extended advertising on all PHYs (long range)" else "legacy advertising only"
+            supportsLongRange().let { isLongRangeSupported ->
+                logger.info { "BluetoothRemoteIdScanner.sightings: isLongRangeSupported:$isLongRangeSupported" }
+                scanner.startScan(listOf(remoteIdFilter()), scanSettings(isLongRangeSupported), callback)
             }
-            scanner.startScan(listOf(remoteIdFilter()), scanSettings(longRange), callback)
         }
+
         awaitClose { scanner?.let { stopQuietly(it, callback) } }
     }
-
-    private fun availableScanner(): BluetoothLeScanner? =
-        adapter?.takeIf { it.isEnabled && hasScanPermission() }?.bluetoothLeScanner
 
     internal fun hasScanPermission(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN) ==
             PackageManager.PERMISSION_GRANTED
 
+    internal fun supportsLongRange(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            adapter?.let { it.isLeCodedPhySupported && it.isLeExtendedAdvertisingSupported } == true
+
+    private fun availableScanner(): BluetoothLeScanner? =
+        adapter?.takeIf { it.isEnabled && hasScanPermission() }?.bluetoothLeScanner
+
     /** Service data for UUID 0xFFFA that starts with the Open Drone ID app code. */
     private fun remoteIdFilter(): ScanFilter =
         ScanFilter.Builder().setServiceData(SERVICE_UUID, byteArrayOf(OdidFrames.APP_CODE.toByte())).build()
 
-    private fun scanSettings(longRange: Boolean): ScanSettings {
-        val builder = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
-        if (longRange && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            builder.setLegacy(false).setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED)
-        }
-        return builder.build()
-    }
-
-    internal fun supportsLongRange(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            adapter?.let { it.isLeCodedPhySupported && it.isLeExtendedAdvertisingSupported } == true
+    private fun scanSettings(longRange: Boolean): ScanSettings =
+        ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).apply {
+            if (longRange && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                setLegacy(false).setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED)
+            }
+        }.build()
 
     /**
      * Reads the service data Android has already split out, so the Remote ID data is found
@@ -126,24 +120,25 @@ class BluetoothRemoteIdScanner(private val context: Context) {
             Transport.BLUETOOTH_LEGACY
         }
 
-    @SuppressLint("MissingPermission")
     private fun stopQuietly(scanner: BluetoothLeScanner, callback: ScanCallback) {
         try {
+            logger.info { "BluetoothRemoteIdScanner.stopQuietly:" }
             scanner.stopScan(callback)
         } catch (e: IllegalStateException) {
             // Bluetooth was turned off while scanning; the scan has already stopped.
-            logger.debug(e) { "stopScan after Bluetooth turned off" }
+            logger.debug(e) { "BluetoothRemoteIdScanner.stopQuietly:" }
         } catch (e: SecurityException) {
-            logger.warn(e) { "stopScan without BLUETOOTH_SCAN" }
+            logger.warn(e) { "BluetoothRemoteIdScanner.stopQuietly:" }
         }
     }
 
+    /** The error's constant name, or the number when Android adds one this doesn't know. */
     private fun scanFailureName(errorCode: Int): String = when (errorCode) {
-        ScanCallback.SCAN_FAILED_ALREADY_STARTED -> "already started"
-        ScanCallback.SCAN_FAILED_APPLICATION_REGISTRATION_FAILED -> "app registration failed, often too many scans started"
-        ScanCallback.SCAN_FAILED_INTERNAL_ERROR -> "internal error"
-        ScanCallback.SCAN_FAILED_FEATURE_UNSUPPORTED -> "feature unsupported"
-        else -> "unknown"
+        ScanCallback.SCAN_FAILED_ALREADY_STARTED -> "SCAN_FAILED_ALREADY_STARTED"
+        ScanCallback.SCAN_FAILED_APPLICATION_REGISTRATION_FAILED -> "SCAN_FAILED_APPLICATION_REGISTRATION_FAILED"
+        ScanCallback.SCAN_FAILED_INTERNAL_ERROR -> "SCAN_FAILED_INTERNAL_ERROR"
+        ScanCallback.SCAN_FAILED_FEATURE_UNSUPPORTED -> "SCAN_FAILED_FEATURE_UNSUPPORTED"
+        else -> "$errorCode"
     }
 
     internal companion object {

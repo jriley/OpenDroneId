@@ -153,6 +153,7 @@ public class DeviceList extends Fragment {
         private final ImageView iconImageView;
         private final Drawable droneIcon;
 
+        /** Also fires every second from DebugActivity's ticker, so "last heard" keeps counting for a quiet drone. */
         private final Observer<Connection> connectionObserver;
         private final Observer<LocationData> locationObserver;
         private final Observer<Identification> observer;
@@ -171,10 +172,7 @@ public class DeviceList extends Fragment {
             droneIcon = ContextCompat.getDrawable(requireActivity(), R.mipmap.ic_plane_icon);
             iconImageView = v.findViewById(R.id.drone_icon);
 
-            connectionObserver = connection -> {
-                if (connection != null)
-                    rssiView.setText(String.format(Locale.US, "%s dBm", connection.rssi));
-            };
+            connectionObserver = connection -> showLastHeard();
             locationObserver = locationData -> {
                 if (locationData != null) {
                     Resources res = getResources();
@@ -196,6 +194,12 @@ public class DeviceList extends Fragment {
                     iconImageView.setImageDrawable(droneIcon);
                 }
             };
+        }
+
+        private void showLastHeard() {
+            Connection connection = aircraft == null ? null : aircraft.getConnection();
+            if (connection != null && isAdded())
+                rssiView.setText(getString(R.string.last_heard, String.valueOf(connection.rssi), HeardAgo.of(connection.lastSeen, System.currentTimeMillis()).text(getResources())));
         }
 
         private void setIdText(Identification id) {

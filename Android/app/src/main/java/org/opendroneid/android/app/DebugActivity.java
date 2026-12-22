@@ -99,6 +99,8 @@ public class DebugActivity extends AppCompatActivity {
         inflater.inflate(R.menu.main_menu, menu);
         mMenuLogItem = menu.findItem(R.id.menu_log);
         mMenuLogItem.setChecked(getLogEnabled());
+        menu.findItem(R.id.scan_bluetooth).setChecked(receiver.getBluetoothEnabled().getValue());
+        menu.findItem(R.id.scan_wifi_aware).setChecked(receiver.getWifiAwareEnabled().getValue());
         MenuItem mapTypeItem = menu.findItem(R.id.maptype);
         if (mapTypeItem != null) {
             mapTypeItem.setVisible(BuildConfig.USE_GOOGLE_MAPS);
@@ -158,6 +160,14 @@ public class DebugActivity extends AppCompatActivity {
         if (id == R.id.clear) {
             receiver.clear();
             LogWriter.bumpSession();
+            return true;
+        } else if (id == R.id.scan_bluetooth || id == R.id.scan_wifi_aware) {
+            boolean enabled = !item.isChecked();
+            item.setChecked(enabled);
+            if (id == R.id.scan_bluetooth)
+                receiver.setBluetoothEnabled(enabled);
+            else
+                receiver.setWifiAwareEnabled(enabled);
             return true;
         } else if (id == R.id.help) {
             showHelpMenu();

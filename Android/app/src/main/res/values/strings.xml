@@ -16,6 +16,12 @@
     <string name="Clear">Clear</string>
     <string name="Help">Help</string>
     <string name="Log_enabled">Log enabled</string>
+    <string name="scan_bluetooth">Scan Bluetooth</string>
+    <string name="scan_wifi_aware">Scan Wi-Fi Aware</string>
+    <string name="last_heard" translatable="false">%1$s dBm\n%2$s</string>
+    <string name="heard_now">now</string>
+    <string name="heard_seconds_ago">%1$d s ago</string>
+    <string name="heard_minutes_ago">%1$d min ago</string>
     <string name="Show_log_location">Show log location</string>
 
     <string name="coded_phy_not_supported">Coded Phy not supported</string>

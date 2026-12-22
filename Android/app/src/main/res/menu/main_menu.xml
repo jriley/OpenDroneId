@@ -15,6 +15,18 @@
         android:title="@string/Help"
         app:showAsAction="ifRoom" />
     <item
+        android:id="@+id/scan_bluetooth"
+        android:checkable="true"
+        android:checked="true"
+        android:title="@string/scan_bluetooth"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/scan_wifi_aware"
+        android:checkable="true"
+        android:checked="true"
+        android:title="@string/scan_wifi_aware"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/menu_log"
         android:checkable="true"
         android:title="@string/Log_enabled"

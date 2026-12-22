@@ -47,7 +47,7 @@ class WifiAwareScanner(context: Context) {
     /**
      * Sightings while collected; empty on phones without Wi-Fi Aware. When Wi-Fi Aware stops
      * being available (Wi-Fi off, hotspot on), the session closes and a new one starts when it
-     * becomes available again. A failed attach is retried the same way.
+     * becomes available again. A failed attach or subscribe is retried the same way.
      */
     fun sightings(): Flow<Sighting> =
         if (isSupported) awareSightings() else emptyFlow()
@@ -58,65 +58,84 @@ class WifiAwareScanner(context: Context) {
         val manager = context.getSystemService(WifiAwareManager::class.java)
         var session: WifiAwareSession? = null
         var attaching = false
-
-        val discovery = object : DiscoverySessionCallback() {
-            override fun onSubscribeStarted(session: SubscribeDiscoverySession) {
-                logger.info { "Wi-Fi Aware subscribed to $SERVICE_NAME" }
-            }
-
-            override fun onServiceDiscovered(peer: PeerHandle, serviceInfo: ByteArray, matchFilter: List<ByteArray>) {
-                trySend(
-                    Sighting(
-                        transport = Transport.WIFI_NAN,
-                        address = peer.hashCode().toString(),
-                        rssi = 0,
-                        timestampNanos = SystemClock.elapsedRealtimeNanos(),
-                        payload = serviceInfo,
-                        frame = OdidFrames.fromNanServiceInfo(serviceInfo),
-                    ),
-                )
-            }
-
-            override fun onSessionTerminated() {
-                logger.info { "Wi-Fi Aware subscribe session ended" }
-            }
-        }
-
-        val attachCallback = object : AttachCallback() {
-            override fun onAttached(attached: WifiAwareSession) {
-                attaching = false
-                session = attached
-                attached.subscribe(SubscribeConfig.Builder().setServiceName(SERVICE_NAME).build(), discovery, null)
-            }
-
-            override fun onAttachFailed() {
-                attaching = false
-                logger.warn { "Wi-Fi Aware attach failed; trying again when it next becomes available" }
-            }
-        }
-
-        fun attachIfAvailable() {
-            when {
-                manager == null || manager.isAvailable.not() -> logger.info { "Wi-Fi Aware not available yet" }
-                hasPermissions().not() -> logger.warn { "Wi-Fi Aware needs NEARBY_WIFI_DEVICES and ACCESS_FINE_LOCATION" }
-                session == null && attaching.not() -> {
-                    attaching = true
-                    manager.attach(attachCallback, null)
-                }
-            }
-        }
+        var closed = false
 
         fun closeSession() {
             session?.close()
             session = null
         }
 
+        /** Attaches, subscribes, and subscribes again at once when the framework ends the live subscription. */
+        val attacher = object : AttachCallback() {
+            override fun onAttached(attached: WifiAwareSession) {
+                attaching = false
+                if (closed) {
+                    logger.info { "WifiAwareScanner.onAttached: closed:true" }
+                    attached.close()
+                } else {
+                    session = attached
+                    attached.subscribe(SubscribeConfig.Builder().setServiceName(SERVICE_NAME).build(), discovery(attached), null)
+                }
+            }
+
+            override fun onAttachFailed() {
+                attaching = false
+                logger.warn { "WifiAwareScanner.onAttachFailed:" }
+            }
+
+            fun attachIfAvailable() {
+                when {
+                    closed -> Unit
+                    manager == null || manager.isAvailable.not() -> logger.info { "WifiAwareScanner.attachIfAvailable: isAvailable:${manager?.isAvailable}" }
+                    hasPermissions().not() -> logger.warn { "WifiAwareScanner.attachIfAvailable: hasPermissions:false" }
+                    session == null && attaching.not() -> {
+                        attaching = true
+                        manager.attach(this, null)
+                    }
+                }
+            }
+
+            /** One subscription's callbacks; [owner] tells a live subscription from one already replaced. */
+            private fun discovery(owner: WifiAwareSession) = object : DiscoverySessionCallback() {
+                override fun onSubscribeStarted(session: SubscribeDiscoverySession) {
+                    logger.info { "WifiAwareScanner.onSubscribeStarted: $SERVICE_NAME" }
+                }
+
+                /** The same config would likely fail again, so wait for the next state change, as a failed attach does. */
+                override fun onSessionConfigFailed() {
+                    logger.warn { "WifiAwareScanner.onSessionConfigFailed: isCurrent:${session === owner}" }
+                    if (session === owner) closeSession()
+                }
+
+                override fun onSessionTerminated() {
+                    logger.info { "WifiAwareScanner.onSessionTerminated: isCurrent:${session === owner}" }
+                    if (session === owner) {
+                        closeSession()
+                        attachIfAvailable()
+                    }
+                }
+
+                override fun onServiceDiscovered(peer: PeerHandle, serviceInfo: ByteArray, matchFilter: List<ByteArray>) {
+                    trySend(
+                        Sighting(
+                            transport = Transport.WIFI_NAN,
+                            address = peer.hashCode().toString(),
+                            rssi = 0,
+                            timestampNanos = SystemClock.elapsedRealtimeNanos(),
+                            payload = serviceInfo,
+                            frame = OdidFrames.fromNanServiceInfo(serviceInfo),
+                        ),
+                    )
+                }
+            }
+        }
+
         val stateReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 if (manager?.isAvailable == true) {
-                    attachIfAvailable()
+                    attacher.attachIfAvailable()
                 } else {
-                    logger.info { "Wi-Fi Aware became unavailable; closing the session" }
+                    logger.info { "WifiAwareScanner.onReceive: isAvailable:false" }
                     closeSession()
                 }
             }
@@ -126,8 +145,9 @@ class WifiAwareScanner(context: Context) {
             context, stateReceiver, IntentFilter(WifiAwareManager.ACTION_WIFI_AWARE_STATE_CHANGED),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
-        attachIfAvailable()
+        attacher.attachIfAvailable()
         awaitClose {
+            closed = true
             context.unregisterReceiver(stateReceiver)
             closeSession()
         }

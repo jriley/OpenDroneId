@@ -124,4 +124,9 @@
     <string name="nanHelp">Reception of Wi-Fi Neighbor-aware Network remote ID signals is possible only if the device has support for Wi-Fi NaN.&lt;br&gt;
         See the claimed support for this device for this feature in the options menu.&lt;br&gt;</string>
 
+    <string name="scan_bluetooth">Scanner Bluetooth</string>
+    <string name="scan_wifi_aware">Scanner Wi-Fi Aware</string>
+    <string name="heard_now">maintenant</string>
+    <string name="heard_seconds_ago">il y a %1$d s</string>
+    <string name="heard_minutes_ago">il y a %1$d min</string>
 </resources>
