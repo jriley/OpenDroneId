@@ -16,8 +16,6 @@ class RemoteIdScanners(
 ) {
     companion object {
         /** The phone's own scanners. Debug builds also run the diagnostic scan by default. */
-        @JvmStatic
-        @JvmOverloads
         fun create(context: Context, runDiagnosticScan: Boolean = BuildConfig.DEBUG): RemoteIdScanners =
             BluetoothRemoteIdScanner(context).let { bluetooth ->
                 RemoteIdScanners(

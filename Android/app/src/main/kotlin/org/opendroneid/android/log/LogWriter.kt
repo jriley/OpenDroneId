@@ -11,21 +11,26 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import java.io.BufferedWriter
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 private val logger = KotlinLogging.logger {}
 
 /**
- * Writes sightings to a CSV file in [CsvLogFormat], on a background thread. Lines are flushed at
- * most once a second, and on [close].
+ * Writes sightings to a CSV file in [CsvLogFormat], on [executor]. Lines are flushed at most
+ * once a second, and on [close]. Opening the file is disk work: construct it off the main thread.
  *
+ * @param executor runs the writes in order, so it must be single-threaded. This class owns it and
+ *   shuts it down on [close].
  * @throws IOException when the file can't be opened.
  */
-class LogWriter @Throws(IOException::class) constructor(file: File) {
+class LogWriter @Throws(IOException::class) constructor(
+    file: File,
+    private val executor: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "csv-log") },
+    private val clockMillis: () -> Long = System::currentTimeMillis,
+) {
     private val writer: BufferedWriter = file.bufferedWriter(Charsets.UTF_8)
-    private val executor = Executors.newSingleThreadExecutor { Thread(it, "csv-log") }
-    private var lastFlushMillis = System.currentTimeMillis()
+    private var lastFlushMillis = clockMillis()
 
     init {
         write(CsvLogFormat.header)
@@ -34,12 +39,14 @@ class LogWriter @Throws(IOException::class) constructor(file: File) {
     /** Queues one line for [sighting]; [distanceM] is the distance to the drone when known. */
     fun log(sighting: Sighting, distanceM: Float?) = write(CsvLogFormat.row(session, sighting, distanceM))
 
-    /** Writes what is queued and closes the file. Lines logged afterwards are dropped. */
+    /**
+     * Closes the file once what is queued has been written, without waiting for it, so it can be
+     * called from the main thread. Lines logged afterwards are dropped.
+     */
     fun close() {
         if (executor.isShutdown.not()) {
             executor.execute { runCatchingIo("close") { writer.close() } }
             executor.shutdown()
-            executor.awaitTermination(1, TimeUnit.SECONDS)
         }
     }
 
@@ -49,7 +56,7 @@ class LogWriter @Throws(IOException::class) constructor(file: File) {
                 runCatchingIo("write") {
                     writer.write(line)
                     writer.newLine()
-                    val now = System.currentTimeMillis()
+                    val now = clockMillis()
                     if (now - lastFlushMillis > 1000) {
                         writer.flush()
                         lastFlushMillis = now

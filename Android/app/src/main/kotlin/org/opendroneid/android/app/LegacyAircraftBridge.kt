@@ -6,10 +6,9 @@
  */
 package org.opendroneid.android.app
 
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.asStateFlow
 import org.opendroneid.android.data.AircraftObject
 import org.opendroneid.android.data.AuthenticationData
 import org.opendroneid.android.data.Connection
@@ -25,27 +24,21 @@ import org.opendroneid.android.protocol.OdidMessage
 import org.opendroneid.android.scan.Transport
 import org.opendroneid.android.store.Drone
 import org.opendroneid.android.store.Received
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Temporary: copies the drone store into the Java screens' [AircraftObject]s, which hold their
  * state in LiveData. Step 4 of the port replaces those screens and deletes this class.
  *
- * Runs on the main thread, because LiveData.setValue must.
+ * Call it on the main thread, because LiveData.setValue must.
  */
-class LegacyAircraftBridge(private val onAircraftSetChanged: Listener) {
-    /** Called when aircraft are added or removed; changes to an aircraft go through its LiveData. */
-    fun interface Listener {
-        fun onAircraftSetChanged(aircraft: ConcurrentHashMap<Long, AircraftObject>)
-    }
-
+class LegacyAircraftBridge {
     /** The Java screens' aircraft, keyed by [Drone.id]. */
-    val aircraft = ConcurrentHashMap<Long, AircraftObject>()
+    private val aircraft = LinkedHashMap<Long, AircraftObject>()
     private val applied = HashMap<Long, Drone>()
+    private val _aircraftSet = MutableStateFlow<Set<AircraftObject>>(emptySet())
 
-    /** Copies every change from [drones] until [scope] is cancelled. */
-    fun follow(drones: StateFlow<List<Drone>>, scope: CoroutineScope): Job =
-        scope.launch { drones.collect(::update) }
+    /** Every aircraft; changes when aircraft are added or removed. Changes to one go through its LiveData. */
+    val aircraftSet: StateFlow<Set<AircraftObject>> = _aircraftSet.asStateFlow()
 
     fun update(drones: List<Drone>) {
         val ids = drones.map { it.id }.toSet()
@@ -59,7 +52,15 @@ class LegacyAircraftBridge(private val onAircraftSetChanged: Listener) {
             apply(drone, aircraft.getValue(drone.id))
             applied[drone.id] = drone
         }
-        if (removed.isNotEmpty() || added.isNotEmpty()) onAircraftSetChanged.onAircraftSetChanged(aircraft)
+        if (removed.isNotEmpty() || added.isNotEmpty()) _aircraftSet.value = aircraft.values.toSet()
+    }
+
+    /** Re-publishes each aircraft's connection, so the screens refresh their "heard ago" counters. */
+    fun refreshCounters() {
+        aircraft.values.forEach { aircraft ->
+            aircraft.updateShadowBasicId()
+            aircraft.connection.value = aircraft.connection.value
+        }
     }
 
     private fun newAircraft(id: Long) = AircraftObject(id).apply {

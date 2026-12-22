@@ -10,7 +10,6 @@ import android.Manifest;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.RequiresApi;
-import androidx.lifecycle.LifecycleOwnerKt;
 import androidx.lifecycle.Observer;
 import androidx.lifecycle.ViewModelProvider;
 
@@ -20,7 +19,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.location.Location;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -31,7 +29,6 @@ import androidx.core.app.ActivityCompat;
 import androidx.fragment.app.FragmentTransaction;
 import androidx.appcompat.app.AppCompatActivity;
 
-import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
@@ -43,39 +40,21 @@ import android.view.View;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.google.android.gms.location.FusedLocationProviderClient;
-import com.google.android.gms.location.LocationCallback;
-import com.google.android.gms.location.LocationRequest;
-import com.google.android.gms.location.LocationResult;
-import com.google.android.gms.location.LocationServices;
-import com.google.android.gms.location.Priority;
 import com.google.android.material.snackbar.Snackbar;
 
 import org.opendroneid.android.BuildConfig;
 import org.opendroneid.android.Constants;
 import org.opendroneid.android.PermissionUtils;
 import org.opendroneid.android.R;
-import org.opendroneid.android.log.LogWriter;
-import org.opendroneid.android.protocol.LatLon;
-import org.opendroneid.android.scan.RemoteIdReceiver;
 import org.opendroneid.android.data.AircraftObject;
 
-import java.io.File;
-import java.io.IOException;
-import java.text.SimpleDateFormat;
-import java.util.Date;
 import java.util.Locale;
 import java.util.Set;
 
 public class DebugActivity extends AppCompatActivity {
-    RemoteIdReceiver receiver;
-    LegacyAircraftBridge bridge;
+    private ScanViewModel scan;
 
     private AircraftViewModel mModel;
-
-    public LocationRequest locationRequest;
-    public LocationCallback locationCallback;
-    public FusedLocationProviderClient mFusedLocationClient;
 
     private static final String TAG = DebugActivity.class.getSimpleName();
 
@@ -84,12 +63,6 @@ public class DebugActivity extends AppCompatActivity {
     private MenuItem mMenuLogItem;
 
     private AircraftMapView mMapView;
-
-    private File loggerFile;
-    private LogWriter logger;
-
-    private Handler handler;
-    private Runnable runnableCode;
 
     private ActivityResultLauncher<Intent> bluetoothEnableLauncher;
     private ActivityResultLauncher<Intent> wifiEnableLauncher;
@@ -100,8 +73,8 @@ public class DebugActivity extends AppCompatActivity {
         inflater.inflate(R.menu.main_menu, menu);
         mMenuLogItem = menu.findItem(R.id.menu_log);
         mMenuLogItem.setChecked(getLogEnabled());
-        menu.findItem(R.id.scan_bluetooth).setChecked(receiver.getBluetoothEnabled().getValue());
-        menu.findItem(R.id.scan_wifi_aware).setChecked(receiver.getWifiAwareEnabled().getValue());
+        menu.findItem(R.id.scan_bluetooth).setChecked(scan.getBluetoothEnabled().getValue());
+        menu.findItem(R.id.scan_wifi_aware).setChecked(scan.getWifiAwareEnabled().getValue());
         MenuItem mapTypeItem = menu.findItem(R.id.maptype);
         if (mapTypeItem != null) {
             mapTypeItem.setVisible(BuildConfig.USE_GOOGLE_MAPS);
@@ -166,16 +139,15 @@ public class DebugActivity extends AppCompatActivity {
         int id = item.getItemId();
 
         if (id == R.id.clear) {
-            receiver.clear();
-            LogWriter.bumpSession();
+            scan.clear();
             return true;
         } else if (id == R.id.scan_bluetooth || id == R.id.scan_wifi_aware) {
             boolean enabled = !item.isChecked();
             item.setChecked(enabled);
             if (id == R.id.scan_bluetooth)
-                receiver.setBluetoothEnabled(enabled);
+                scan.setBluetoothEnabled(enabled);
             else
-                receiver.setWifiAwareEnabled(enabled);
+                scan.setWifiAwareEnabled(enabled);
             return true;
         } else if (id == R.id.help) {
             showHelpMenu();
@@ -187,16 +159,14 @@ public class DebugActivity extends AppCompatActivity {
             if (enabled) {
                 createNewLogfile();
             } else {
-                receiver.setCsvLog(null);
-                if (logger != null)
-                    logger.close();
-                logger = null;
+                scan.stopCsvLog();
             }
             return true;
         } else if (id == R.id.log_location) {
+            ScanViewModel.CsvLogState csvLog = scan.getCsvLog().getValue();
             String message;
-            if (getLogEnabled())
-                message = getString(R.string.Logging_to) + loggerFile;
+            if (csvLog instanceof ScanViewModel.CsvLogState.Writing)
+                message = getString(R.string.Logging_to) + ((ScanViewModel.CsvLogState.Writing) csvLog).getFile();
             else
                 message = getString(R.string.Logging_not_activated);
             showToast(message);
@@ -219,15 +189,6 @@ public class DebugActivity extends AppCompatActivity {
         pref.edit().putBoolean(SHARED_PREF_ENABLE_LOG, enabled).apply();
     }
 
-    private File getLoggerFileDir(String name) {
-        File documentsDir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "OpenDroneID");
-        File dir = (documentsDir.exists() || documentsDir.mkdirs()) ? documentsDir : getExternalFilesDir(null);
-
-        String pattern = "yyyy-MM-dd_HH-mm-ss.SSS";
-        SimpleDateFormat simpleDateFormat = new SimpleDateFormat(pattern, Locale.US);
-        return new File(dir, "log_" + Build.MODEL + "_" + name + "_" + simpleDateFormat.format(new Date()) + ".csv");
-    }
-
     private void createNewLogfile() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if (ActivityCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED ||
@@ -239,14 +200,7 @@ public class DebugActivity extends AppCompatActivity {
             }
         }
         BluetoothAdapter adapter = bluetoothAdapter();
-        loggerFile = getLoggerFileDir(adapter != null ? adapter.getName() : "no-bluetooth");
-
-        try {
-            logger = new LogWriter(loggerFile);
-        } catch (IOException e) {
-            Log.e(TAG, "createNewLogfile: failed", e);
-        }
-        receiver.setCsvLog(logger);
+        scan.startCsvLog(adapter != null ? adapter.getName() : "no-bluetooth");
     }
 
     @Override
@@ -286,10 +240,8 @@ public class DebugActivity extends AppCompatActivity {
 
         setContentView(R.layout.activity_debug);
         mModel = new ViewModelProvider(this).get(AircraftViewModel.class);
-
-        receiver = new RemoteIdReceiver(this);
-        bridge = new LegacyAircraftBridge(aircraft -> mModel.setAllAircraft(aircraft));
-        bridge.follow(receiver.getDrones(), LifecycleOwnerKt.getLifecycleScope(this));
+        scan = new ViewModelProvider(this, ScanViewModel.Factory).get(ScanViewModel.class);
+        LifecycleFlows.collectWhileStarted(this, scan.getAircraftSet(), aircraft -> mModel.setAllAircraft(aircraft));
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             Log.d(TAG, "onCreate: TIRAMISU");
@@ -320,7 +272,7 @@ public class DebugActivity extends AppCompatActivity {
     @SuppressWarnings("deprecation")
     private void finalizeOnCreate() {
         Log.d(TAG, "finalizeOnCreate");
-        if (getLogEnabled())
+        if (getLogEnabled() && !(scan.getCsvLog().getValue() instanceof ScanViewModel.CsvLogState.Writing))
             createNewLogfile();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
@@ -357,29 +309,11 @@ public class DebugActivity extends AppCompatActivity {
             Log.e(TAG, "finalizeOnCreate: Bluetooth is not supported");
             showToast(getString(R.string.bt_not_supported));
             forceStopApp();
-            return;
         }
-
-        mFusedLocationClient = LocationServices.getFusedLocationProviderClient(this);
-        locationRequest = new LocationRequest.Builder(10 * 1000) // 10 seconds
-                .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
-                .setMinUpdateIntervalMillis(5 * 1000) // 5 seconds
-                .build();
-
-        locationCallback = new LocationCallback() {
-            @Override
-            public void onLocationResult(@NonNull LocationResult locationResult) {
-                for (Location location : locationResult.getLocations()) {
-                    if (location != null) {
-                        receiver.setReceiverPosition(new LatLon(location.getLatitude(), location.getLongitude()));
-                    }
-                }
-            }
-        };
     }
 
     private void initialize() {
-        mModel.setAllAircraft(bridge.getAircraft());
+        scan.onReadyToScan();
 
         final Observer<Set<AircraftObject>> listObserver = airCrafts -> {
             if (airCrafts == null)
@@ -420,26 +354,9 @@ public class DebugActivity extends AppCompatActivity {
     protected void onResume() {
         Log.d(TAG, "onResume");
 
-        // Wake the main Activity thread regularly, to update time counters and other UI elements
-        handler = new Handler(Looper.getMainLooper());
-        runnableCode = () -> {
-            for (AircraftObject aircraft : bridge.getAircraft().values()) {
-                aircraft.updateShadowBasicId();
-                aircraft.connection.setValue(aircraft.connection.getValue());
-            }
-            handler.postDelayed(runnableCode, 1000);
-        };
-        handler.post(runnableCode);
-
-        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED &&
-                ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-            if (mFusedLocationClient != null)
-                mFusedLocationClient.requestLocationUpdates(locationRequest, locationCallback, Looper.getMainLooper());
-        }
-
-        // Each scanner checks its own permissions and radio, so it is safe to start before they are granted:
-        // the permission dialogs pause this screen, and onResume starts the scanners again afterwards.
-        receiver.start();
+        // Each scanner checks its own permissions and radio, so it is safe to start before they are granted;
+        // initialize() restarts them once everything is granted.
+        scan.onScreenVisible();
 
         super.onResume();
     }
@@ -448,20 +365,8 @@ public class DebugActivity extends AppCompatActivity {
     protected void onPause() {
         Log.d(TAG, "onPause");
 
-        receiver.stop();
-
-        handler.removeCallbacks(runnableCode);
-        if (mFusedLocationClient != null)
-            mFusedLocationClient.removeLocationUpdates(locationCallback);
+        scan.onScreenHidden();
         super.onPause();
-    }
-
-    @Override
-    protected void onDestroy() {
-        receiver.close();
-        if (logger != null)
-            logger.close();
-        super.onDestroy();
     }
 
     public void requestLocationPermission(int requestCode) {
@@ -560,12 +465,6 @@ public class DebugActivity extends AppCompatActivity {
     }
 
     void forceStopApp() {
-        new Thread(() -> {
-            try {
-                Thread.sleep(3000);
-            }
-            catch (Exception ignored) { }
-            finish();
-        }).start();
+        new Handler(Looper.getMainLooper()).postDelayed(this::finish, 3000);
     }
 }

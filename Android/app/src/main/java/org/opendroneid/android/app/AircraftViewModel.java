@@ -14,7 +14,6 @@ import org.opendroneid.android.data.AircraftObject;
 
 import java.util.HashSet;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 public class AircraftViewModel extends ViewModel {
     private final MutableLiveData<Set<AircraftObject>> aircraft = new MutableLiveData<>();
@@ -33,8 +32,8 @@ public class AircraftViewModel extends ViewModel {
         return selected;
     }
 
-    void setAllAircraft(ConcurrentHashMap<Long, AircraftObject> objects) {
-        aircraft.postValue(new HashSet<>(objects.values()));
+    void setAllAircraft(Set<AircraftObject> objects) {
+        aircraft.setValue(objects);
     }
 
     LiveData<Set<AircraftObject>> getAllAircraft() {

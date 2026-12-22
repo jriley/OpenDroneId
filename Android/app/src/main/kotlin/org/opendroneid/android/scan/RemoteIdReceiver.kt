@@ -6,7 +6,6 @@
  */
 package org.opendroneid.android.scan
 
-import android.content.Context
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,9 +46,6 @@ class RemoteIdReceiver(
     /** Must run one coroutine at a time: [DroneStore] isn't thread-safe. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1)),
 ) {
-    /** For Java callers: the phone's own scanners. */
-    constructor(context: Context) : this(RemoteIdScanners.create(context))
-
     private var scanning: Job? = null
 
     /** Sightings per transport since the last summary line. */
