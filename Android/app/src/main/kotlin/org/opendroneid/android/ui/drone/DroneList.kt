@@ -11,11 +11,13 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -55,7 +57,7 @@ private fun DroneRow(row: DroneRowState, onSelect: (Long) -> Unit, onOpenDetails
     val signal by rememberUpdatedState(row.signal)
     ListItem(
         modifier = Modifier.clickable { onSelect(id) },
-        colors = if (row.isSelected) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else ListItemDefaults.colors(),
+        colors = rowColors(row.isSelected),
         leadingContent = {
             // Faded until a Basic ID arrives, as the green tint used to mark.
             Image(
@@ -84,6 +86,14 @@ private fun DroneRow(row: DroneRowState, onSelect: (Long) -> Unit, onOpenDetails
             }
         },
     )
+}
+
+/** The same colors object each time, so a row whose selection hasn't changed doesn't recompose its [ListItem]. */
+@Composable
+private fun rowColors(isSelected: Boolean): ListItemColors {
+    val defaults = ListItemDefaults.colors()
+    val selectedContainer = MaterialTheme.colorScheme.secondaryContainer
+    return remember(defaults, selectedContainer, isSelected) { if (isSelected) defaults.copy(containerColor = selectedContainer) else defaults }
 }
 
 private const val NO_ID_ALPHA = 0.4f

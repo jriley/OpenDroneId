@@ -50,7 +50,10 @@ import org.opendroneid.android.ui.drone.DetailScreenState
 import org.opendroneid.android.ui.drone.DroneDetailScreen
 import org.opendroneid.android.ui.map.GoogleMapType
 import org.opendroneid.android.ui.map.MapScreenActions
+import org.opendroneid.android.ui.map.MapLayer
+import org.opendroneid.android.ui.map.MapLayerState
 import org.opendroneid.android.ui.map.MapScreen
+import org.opendroneid.android.ui.map.MapSlot
 import org.opendroneid.android.ui.placeholder.ComingSoonScreen
 import org.opendroneid.android.ui.settings.SettingsActions
 import org.opendroneid.android.ui.settings.SettingsScreen
@@ -80,10 +83,24 @@ fun OpenDroneIdApp(scan: ScanViewModel, screens: ScreenViewModel, startup: Start
 
     // The bar's measured height, kept while it slides away, so the screens under it don't jump.
     var barHeight by remember { mutableStateOf(0.dp) }
+    val mapLayer = remember { MapLayerState() }
     Surface(color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize()) {
             // A top-level screen sits above the bar, and the bar handles the navigation-bar inset.
             val aboveBar = Modifier.padding(bottom = barHeight).consumeWindowInsets(WindowInsets.navigationBars)
+            // Under the screens, so switching tabs doesn't rebuild the map; the Map tab's entry is its slot.
+            MapLayer(mapLayer) {
+                val state by screens.mapScreen.collectAsStateWithLifecycle()
+                val settings by screens.settings.collectAsStateWithLifecycle()
+                MapScreen(
+                    state = state,
+                    cameraTargets = screens.cameraTargets,
+                    googleMapType = settings.googleMapType,
+                    actions = mapScreenActions(scan, screens) { id -> backStack.add(Destination.DroneDetail(id)) },
+                    banner = { ReadinessBanner(readiness, onRequestPermissions = requestPermissions) },
+                    modifier = aboveBar,
+                )
+            }
             NavDisplay(
                 backStack = backStack,
                 onBack = { backStack.removeLastOrNull() },
@@ -93,28 +110,19 @@ fun OpenDroneIdApp(scan: ScanViewModel, screens: ScreenViewModel, startup: Start
                 predictivePopTransitionSpec = ScreenTransitions.predictivePop(),
                 entryProvider = entryProvider {
                     entry<Destination.Map>(metadata = ScreenTransitions.tab(Destination.topLevel.indexOf(Destination.Map))) {
-                        val state by screens.mapScreen.collectAsStateWithLifecycle()
-                        val settings by screens.settings.collectAsStateWithLifecycle()
-                        MapScreen(
-                            state = state,
-                            cameraTargets = screens.cameraTargets,
-                            googleMapType = settings.googleMapType,
-                            actions = mapScreenActions(scan, screens) { id -> backStack.add(Destination.DroneDetail(id)) },
-                            banner = { ReadinessBanner(readiness, onRequestPermissions = requestPermissions) },
-                            modifier = aboveBar,
-                        )
+                        MapSlot(mapLayer)
                     }
                     entry<Destination.ComingSoon>(metadata = ScreenTransitions.tab(Destination.topLevel.indexOf(Destination.ComingSoon))) {
-                        ComingSoonScreen(aboveBar)
+                        Opaque { ComingSoonScreen(aboveBar) }
                     }
                     entry<Destination.Settings>(metadata = ScreenTransitions.tab(Destination.topLevel.indexOf(Destination.Settings))) {
                         val settings by screens.settings.collectAsStateWithLifecycle()
-                        SettingsScreen(settings, settingsActions(scan, screens), aboveBar)
+                        Opaque { SettingsScreen(settings, settingsActions(scan, screens), aboveBar) }
                     }
                     entry<Destination.DroneDetail> { destination ->
                         val details = remember(destination.droneId) { screens.details(destination.droneId) }
                         val state by details.collectAsStateWithLifecycle(DetailScreenState.Loading)
-                        DroneDetailScreen(state, onBack = { backStack.removeLastOrNull() })
+                        Opaque { DroneDetailScreen(state, onBack = { backStack.removeLastOrNull() }) }
                     }
                 },
             )
@@ -122,6 +130,10 @@ fun OpenDroneIdApp(scan: ScanViewModel, screens: ScreenViewModel, startup: Start
         }
     }
 }
+
+/** Every screen but the map's is opaque, since the map stays underneath them. */
+@Composable
+private fun Opaque(content: @Composable () -> Unit) = Surface(color = MaterialTheme.colorScheme.background, content = content)
 
 /**
  * The tabs. It reads the back stack itself, so a tab switch recomposes the bar and the screens,
