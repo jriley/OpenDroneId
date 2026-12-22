@@ -1,4 +1,4 @@
-package org.opendroneid.android.ui.drone
+package org.opendroneid.android.app.screen
 
 import java.math.BigDecimal
 import java.text.SimpleDateFormat

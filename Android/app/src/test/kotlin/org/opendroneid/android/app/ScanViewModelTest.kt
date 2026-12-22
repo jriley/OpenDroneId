@@ -1,5 +1,6 @@
 package org.opendroneid.android.app
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,7 +38,11 @@ import org.opendroneid.android.scan.RemoteIdScanners
 import org.opendroneid.android.scan.Sighting
 import org.opendroneid.android.scan.SightingSource
 import org.opendroneid.android.store.Drone
+import org.opendroneid.android.app.screen.DronePresenter
+import org.opendroneid.android.app.screen.DroneText
+import org.opendroneid.android.app.screen.FakeScreenText
 import org.opendroneid.android.store.DroneStore
+import org.opendroneid.android.ui.settings.PhoneSupport
 import org.opendroneid.android.store.Received
 import java.io.File
 
@@ -240,6 +245,10 @@ class ScanViewModelTest {
         csvLogFiles = CsvLogFiles(listOf(csvDirectory), model = "model"),
         csvLogPreference = preference,
         phoneName = { "phone" },
+        presenter = DronePresenter(FakeScreenText()),
+        phoneSupport = { PhoneSupport() },
+        savedState = SavedStateHandle(),
+        clock = { DroneText.ReceiveClock(testScheduler.currentTime, 0) },
         backgroundDispatcher = dispatcher,
         stopGraceMillis = GRACE_MILLIS,
     ).also(viewModels::add)

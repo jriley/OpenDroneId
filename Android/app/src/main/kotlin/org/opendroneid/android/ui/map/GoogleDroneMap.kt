@@ -16,7 +16,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -29,16 +28,20 @@ import com.google.android.gms.maps.model.Marker
 import com.google.android.gms.maps.model.MarkerOptions
 import com.google.android.gms.maps.model.Polyline
 import com.google.android.gms.maps.model.PolylineOptions
-import org.opendroneid.android.R
+import kotlinx.coroutines.flow.Flow
 import org.opendroneid.android.protocol.LatLon
-import org.opendroneid.android.store.Drone
 
 /** The Google map, with the phone's location, a compass and zoom buttons, as the Java screen had. */
 @Composable
-internal fun GoogleDroneMap(content: MapContent, mapType: GoogleMapType, onSelect: (Long) -> Unit, modifier: Modifier) {
+internal fun GoogleDroneMap(
+    markers: List<DroneMarker>,
+    cameraTargets: Flow<LatLon>,
+    mapType: GoogleMapType,
+    onSelect: (Long) -> Unit,
+    modifier: Modifier,
+) {
     val context = LocalContext.current
     val currentOnSelect = rememberUpdatedState(onSelect)
-    val unknown = stringResource(R.string.unknown)
     val view = remember { MapView(context) }
     var overlays by remember { mutableStateOf<GoogleOverlays?>(null) }
     var camera by rememberSaveable(stateSaver = MapCamera.Saver) { mutableStateOf<MapCamera?>(null) }
@@ -66,19 +69,20 @@ internal fun GoogleDroneMap(content: MapContent, mapType: GoogleMapType, onSelec
             map.setOnCameraIdleListener { camera = map.cameraPosition.let { MapCamera(it.target.latitude, it.target.longitude, it.zoom.toDouble()) } }
         }
     }
-    LaunchedEffect(overlays, content.selectedId) {
-        content.drones.firstOrNull { it.id == content.selectedId }?.position?.let { overlays?.centreOn(it) }
+    LaunchedEffect(overlays, cameraTargets) {
+        overlays?.let { ready -> cameraTargets.collect(ready::centreOn) }
     }
-    SideEffect { overlays?.show(content, mapType, unknown) }
+    SideEffect { overlays?.show(markers, mapType) }
     AndroidView(factory = { view }, modifier = modifier)
 }
 
-/** The markers and tracks on [map], kept in step with each [MapContent]. */
+/** The markers and tracks on [map], kept in step with the latest [DroneMarker]s. */
 private class GoogleOverlays(private val map: GoogleMap, hasLocation: Boolean, camera: MapCamera?, onSelect: (Long) -> Unit) {
     private val drones = mutableMapOf<Long, Marker>()
     private var hasCentred = camera != null
     private val operators = mutableMapOf<Long, Marker>()
     private val tracks = mutableMapOf<Long, Polyline>()
+    private val shownTracks = mutableMapOf<Long, List<LatLon>>()
 
     init {
         map.uiSettings.apply {
@@ -95,22 +99,20 @@ private class GoogleOverlays(private val map: GoogleMap, hasLocation: Boolean, c
         }
     }
 
-    fun show(content: MapContent, mapType: GoogleMapType, unknown: String) {
+    fun show(markers: List<DroneMarker>, mapType: GoogleMapType) {
         map.mapType = mapType.code
-        val ids = content.drones.mapTo(mutableSetOf(), Drone::id)
+        val ids = markers.mapTo(mutableSetOf(), DroneMarker::id)
         drones.keys.filter { it !in ids }.forEach { drones.remove(it)?.remove() }
         operators.keys.filter { it !in ids }.forEach { operators.remove(it)?.remove() }
         tracks.keys.filter { it !in ids }.forEach { tracks.remove(it)?.remove() }
-        content.drones.forEach { drone ->
-            val alpha = if (drone.id == content.selectedId) SELECTED_ALPHA else UNSELECTED_ALPHA
-            val name = drone.primaryUasId ?: unknown
-            content.tracks[drone.id]?.takeIf { it.size > 1 }?.let { points ->
-                tracks.getOrPut(drone.id) { map.addPolyline(PolylineOptions().color(Color.RED)) }.points = points.map { it.latLng }
-            }
-            drone.position?.let { position ->
-                val marker = drones[drone.id] ?: map.addMarker(MarkerOptions().position(position.latLng))?.also { marker ->
-                    marker.tag = drone.id
-                    drones[drone.id] = marker
+        shownTracks.keys.retainAll(ids)
+        markers.forEach { shown ->
+            val alpha = if (shown.isSelected) SELECTED_ALPHA else UNSELECTED_ALPHA
+            showTrack(shown)
+            shown.position?.let { position ->
+                val marker = drones[shown.id] ?: map.addMarker(MarkerOptions().position(position.latLng))?.also { marker ->
+                    marker.tag = shown.id
+                    drones[shown.id] = marker
                     if (hasCentred.not()) {
                         hasCentred = true
                         map.moveCamera(CameraUpdateFactory.newLatLng(position.latLng))
@@ -118,17 +120,17 @@ private class GoogleOverlays(private val map: GoogleMap, hasLocation: Boolean, c
                 }
                 marker?.apply {
                     this.position = position.latLng
-                    title = name
+                    title = shown.title
                     this.alpha = alpha
                 }
             }
-            drone.operatorPosition?.let { position ->
-                val marker = operators[drone.id]
+            shown.operatorPosition?.let { position ->
+                val marker = operators[shown.id]
                     ?: map.addMarker(MarkerOptions().position(position.latLng).icon(BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE)))
-                        ?.also { operators[drone.id] = it }
+                        ?.also { operators[shown.id] = it }
                 marker?.apply {
                     this.position = position.latLng
-                    title = name
+                    title = shown.title
                     this.alpha = alpha
                 }
             }
@@ -145,6 +147,14 @@ private class GoogleOverlays(private val map: GoogleMap, hasLocation: Boolean, c
                 CameraUpdateFactory.newLatLngZoom(position.latLng, STREET_ZOOM)
             },
         )
+    }
+
+    /** Converts the track only when it has changed: it keeps its list instance while the drone stands still. */
+    private fun showTrack(marker: DroneMarker) {
+        if (marker.track.size > 1 && shownTracks[marker.id] !== marker.track) {
+            shownTracks[marker.id] = marker.track
+            tracks.getOrPut(marker.id) { map.addPolyline(PolylineOptions().color(Color.RED)) }.points = marker.track.map { it.latLng }
+        }
     }
 
     // Only called once the caller has checked ACCESS_FINE_LOCATION.

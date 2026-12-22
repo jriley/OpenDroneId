@@ -7,9 +7,9 @@ import android.os.Build
 
 /** Which Remote ID transports this phone's hardware can receive. */
 data class PhoneSupport(
-    val isCodedPhySupported: Boolean,
-    val isExtendedAdvertisingSupported: Boolean,
-    val isWifiAwareSupported: Boolean,
+    val isCodedPhySupported: Boolean = false,
+    val isExtendedAdvertisingSupported: Boolean = false,
+    val isWifiAwareSupported: Boolean = false,
 ) {
     companion object {
         fun of(context: Context): PhoneSupport {

@@ -2,24 +2,45 @@ package org.opendroneid.android.ui.map
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.flow.Flow
 import org.opendroneid.android.BuildConfig
 import org.opendroneid.android.protocol.LatLon
-import org.opendroneid.android.store.Drone
+import org.opendroneid.android.ui.drone.DroneRowState
 
 /**
- * Everything the map draws: a marker for each drone with a position and one for its operator,
- * the drone's track, and which drone is selected.
+ * What the map screen shows, ready to draw: the sheet's header and rows, and the map's markers.
+ *
+ * @property droneCount the sheet's header, such as "2 drones".
  */
-data class MapContent(
-    val drones: List<Drone> = emptyList(),
-    val tracks: Map<Long, List<LatLon>> = emptyMap(),
-    val selectedId: Long? = null,
+@Immutable
+data class MapScreenState(
+    val droneCount: String = "",
+    val canClear: Boolean = false,
+    val rows: List<DroneRowState> = emptyList(),
+    val markers: List<DroneMarker> = emptyList(),
+)
+
+/**
+ * One drone on the map: its marker, its operator's marker and its track, each when known.
+ *
+ * @property track where the drone has been, oldest first. The same list instance while the drone
+ *   hasn't moved, so the map can skip redrawing it.
+ */
+@Immutable
+data class DroneMarker(
+    val id: Long,
+    val title: String,
+    val position: LatLon?,
+    val operatorPosition: LatLon?,
+    val track: List<LatLon>,
+    val isSelected: Boolean,
 )
 
 /** Google's map types, for the Google Maps build. */
@@ -33,19 +54,20 @@ enum class GoogleMapType(val code: Int) {
 
 /**
  * The map, OpenStreetMap unless the app was built with `org.gradle.project.map=google_map`.
- * Tapping a drone's marker calls [onSelect] with its [Drone.id]; selecting a drone pans to it.
+ * Tapping a marker calls [onSelect] with the drone's id; the map pans to each of [cameraTargets].
  */
 @Composable
 fun DroneMap(
-    content: MapContent,
+    markers: List<DroneMarker>,
+    cameraTargets: Flow<LatLon>,
     googleMapType: GoogleMapType,
     onSelect: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (BuildConfig.USE_GOOGLE_MAPS) {
-        GoogleDroneMap(content, googleMapType, onSelect, modifier)
+        GoogleDroneMap(markers, cameraTargets, googleMapType, onSelect, modifier)
     } else {
-        OsmDroneMap(content, onSelect, modifier)
+        OsmDroneMap(markers, cameraTargets, onSelect, modifier)
     }
 }
 
@@ -61,12 +83,6 @@ data class MapCamera(val latitude: Double, val longitude: Double, val zoom: Doub
         )
     }
 }
-
-/** Where a drone is, when known. */
-internal val Drone.position: LatLon? get() = location?.message?.position
-
-/** Where its operator is, when the drone says. */
-internal val Drone.operatorPosition: LatLon? get() = system?.message?.operatorPosition
 
 /** Forwards the screen's lifecycle events to a map view, and [onDispose] when the map leaves the screen. */
 @Composable

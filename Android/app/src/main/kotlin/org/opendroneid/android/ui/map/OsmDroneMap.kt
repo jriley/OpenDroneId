@@ -14,15 +14,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.preference.PreferenceManager
+import kotlinx.coroutines.flow.Flow
 import org.opendroneid.android.BuildConfig
 import org.opendroneid.android.R
 import org.opendroneid.android.protocol.LatLon
-import org.opendroneid.android.store.Drone
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.DelayedMapListener
 import org.osmdroid.events.MapListener
@@ -39,10 +38,9 @@ import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay
 
 /** The OpenStreetMap map, with the phone's location and a compass, as the Java screen had. */
 @Composable
-internal fun OsmDroneMap(content: MapContent, onSelect: (Long) -> Unit, modifier: Modifier) {
+internal fun OsmDroneMap(markers: List<DroneMarker>, cameraTargets: Flow<LatLon>, onSelect: (Long) -> Unit, modifier: Modifier) {
     val context = LocalContext.current
     val currentOnSelect = rememberUpdatedState(onSelect)
-    val unknown = stringResource(R.string.unknown)
     var camera by rememberSaveable(stateSaver = MapCamera.Saver) { mutableStateOf<MapCamera?>(null) }
     val map = remember {
         osmMap(context, camera).apply {
@@ -60,11 +58,11 @@ internal fun OsmDroneMap(content: MapContent, onSelect: (Long) -> Unit, modifier
         },
         onDispose = { map.onDetach() },
     )
-    LaunchedEffect(content.selectedId) {
-        content.drones.firstOrNull { it.id == content.selectedId }?.position?.let { map.controller.animateTo(it.geoPoint) }
+    LaunchedEffect(map, cameraTargets) {
+        cameraTargets.collect { map.controller.animateTo(it.geoPoint) }
     }
     // osmdroid draws past its own bounds, over the attribution above it.
-    AndroidView(factory = { map }, modifier = modifier.clipToBounds(), update = { overlays.show(content, unknown) })
+    AndroidView(factory = { map }, modifier = modifier.clipToBounds(), update = { overlays.show(markers) })
 }
 
 private fun osmMap(context: Context, camera: MapCamera?): MapView {
@@ -94,28 +92,26 @@ private class CameraListener(private val onMove: (MapCamera) -> Unit) : MapListe
     }
 }
 
-/** The markers and tracks on [map], kept in step with each [MapContent]. */
+/** The markers and tracks on [map], kept in step with the latest [DroneMarker]s. */
 private class OsmOverlays(private val map: MapView, private var hasCentred: Boolean, private val onSelect: (Long) -> Unit) {
     private val drones = mutableMapOf<Long, Marker>()
     private val operators = mutableMapOf<Long, Marker>()
     private val tracks = mutableMapOf<Long, Polyline>()
+    private val shownTracks = mutableMapOf<Long, List<LatLon>>()
 
-    fun show(content: MapContent, unknown: String) {
-        val ids = content.drones.mapTo(mutableSetOf(), Drone::id)
+    fun show(markers: List<DroneMarker>) {
+        val ids = markers.mapTo(mutableSetOf(), DroneMarker::id)
         listOf(drones, operators, tracks).forEach { overlays ->
             overlays.keys.filter { it !in ids }.forEach { id -> overlays.remove(id)?.let(map.overlays::remove) }
         }
-        content.drones.forEach { drone ->
-            val alpha = if (drone.id == content.selectedId) SELECTED_ALPHA else UNSELECTED_ALPHA
-            val name = drone.primaryUasId ?: unknown
-            content.tracks[drone.id]?.takeIf { it.size > 1 }?.let { points ->
-                tracks.getOrPut(drone.id) { Polyline(map).also { it.outlinePaint.color = Color.RED; map.overlays.add(0, it) } }
-                    .setPoints(points.map { it.geoPoint })
-            }
-            drone.position?.let { position ->
-                droneMarker(drone.id).apply {
+        shownTracks.keys.retainAll(ids)
+        markers.forEach { marker ->
+            val alpha = if (marker.isSelected) SELECTED_ALPHA else UNSELECTED_ALPHA
+            showTrack(marker)
+            marker.position?.let { position ->
+                droneMarker(marker.id).apply {
                     this.position = position.geoPoint
-                    title = name
+                    title = marker.title
                     this.alpha = alpha
                 }
                 if (hasCentred.not()) {
@@ -124,15 +120,24 @@ private class OsmOverlays(private val map: MapView, private var hasCentred: Bool
                     map.controller.animateTo(position.geoPoint)
                 }
             }
-            drone.operatorPosition?.let { position ->
-                operators.getOrPut(drone.id) { operatorMarker() }.apply {
+            marker.operatorPosition?.let { position ->
+                operators.getOrPut(marker.id) { operatorMarker() }.apply {
                     this.position = position.geoPoint
-                    title = name
+                    title = marker.title
                     this.alpha = alpha
                 }
             }
         }
         map.invalidate()
+    }
+
+    /** Converts the track only when it has changed: it keeps its list instance while the drone stands still. */
+    private fun showTrack(marker: DroneMarker) {
+        if (marker.track.size > 1 && shownTracks[marker.id] !== marker.track) {
+            shownTracks[marker.id] = marker.track
+            tracks.getOrPut(marker.id) { Polyline(map).also { it.outlinePaint.color = Color.RED; map.overlays.add(0, it) } }
+                .setPoints(marker.track.map { it.geoPoint })
+        }
     }
 
     private fun droneMarker(id: Long): Marker = drones.getOrPut(id) {

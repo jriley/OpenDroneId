@@ -21,13 +21,13 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
@@ -35,16 +35,21 @@ import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.unit.dp
 import org.opendroneid.android.BuildConfig
 import org.opendroneid.android.R
-import org.opendroneid.android.app.ScanViewModel.CsvLogState
 import org.opendroneid.android.ui.map.GoogleMapType
 
-/** What the settings screen shows and changes. */
+/**
+ * What the settings screen shows and changes.
+ *
+ * @property csvLogText where the CSV log is being written, or why it isn't.
+ */
+@Immutable
 data class SettingsState(
     val isBluetoothScanOn: Boolean = true,
     val isWifiAwareScanOn: Boolean = true,
     val isCsvLogOn: Boolean = false,
-    val csvLog: CsvLogState = CsvLogState.Off,
+    val csvLogText: String = "",
     val googleMapType: GoogleMapType = GoogleMapType.HYBRID,
+    val support: PhoneSupport = PhoneSupport(),
 )
 
 /** The user's changes on the settings screen. */
@@ -59,8 +64,7 @@ interface SettingsActions {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(state: SettingsState, actions: SettingsActions, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val support = remember { PhoneSupport.of(context) }
+    val support = state.support
     Scaffold(modifier = modifier, topBar = { TopAppBar(title = { Text(stringResource(R.string.settings)) }) }) { padding ->
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
             Heading(R.string.settings_scanning)
@@ -68,7 +72,7 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions, modifier: Mod
             SwitchRow(R.string.scan_wifi_aware, state.isWifiAwareScanOn, actions::setWifiAwareScan)
 
             Heading(R.string.settings_csv_log)
-            SwitchRow(R.string.Log_enabled, state.isCsvLogOn, actions::setCsvLog, csvLogText(state.csvLog))
+            SwitchRow(R.string.Log_enabled, state.isCsvLogOn, actions::setCsvLog, state.csvLogText)
 
             if (BuildConfig.USE_GOOGLE_MAPS) {
                 Heading(R.string.Map_Type)
@@ -96,13 +100,6 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions, modifier: Mod
             ListItem(headlineContent = { Text(stringResource(R.string.settings_version)) }, supportingContent = { Text(stringResource(R.string.app_version)) })
         }
     }
-}
-
-@Composable
-private fun csvLogText(state: CsvLogState): String = when (state) {
-    CsvLogState.Off -> stringResource(R.string.Logging_not_activated)
-    CsvLogState.Failed -> stringResource(R.string.settings_csv_log_failed)
-    is CsvLogState.Writing -> stringResource(R.string.Logging_to) + state.file.path
 }
 
 @Composable
