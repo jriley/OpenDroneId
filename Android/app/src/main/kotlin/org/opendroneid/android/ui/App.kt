@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -77,8 +78,6 @@ fun OpenDroneIdApp(scan: ScanViewModel, screens: ScreenViewModel, startup: Start
     }
     LaunchedEffect(Unit) { startup.gains.collect { scan.restartScanners() } }
 
-    val current = backStack.lastOrNull()
-    val density = LocalDensity.current
     // The bar's measured height, kept while it slides away, so the screens under it don't jump.
     var barHeight by remember { mutableStateOf(0.dp) }
     Surface(color = MaterialTheme.colorScheme.background) {
@@ -119,23 +118,33 @@ fun OpenDroneIdApp(scan: ScanViewModel, screens: ScreenViewModel, startup: Start
                     }
                 },
             )
-            // Slides away with the screens that cover it, rather than vanishing.
-            AnimatedVisibility(
-                visible = current in Destination.topLevel,
-                enter = slideInVertically { it },
-                exit = slideOutVertically { it },
-                modifier = Modifier.align(Alignment.BottomCenter),
-            ) {
-                NavigationBar(Modifier.onSizeChanged { size -> if (size.height > 0) barHeight = with(density) { size.height.toDp() } }) {
-                    Destination.topLevel.forEach { destination ->
-                        NavigationBarItem(
-                            selected = current == destination,
-                            onClick = { backStack.showTopLevel(destination) },
-                            icon = { Icon(destination.icon, contentDescription = null) },
-                            label = { Text(stringResource(destination.label)) },
-                        )
-                    }
-                }
+            BottomBar(backStack, onHeightChanged = { barHeight = it }, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+}
+
+/**
+ * The tabs. It reads the back stack itself, so a tab switch recomposes the bar and the screens,
+ * not the whole app. Slides away with the screens that cover it, rather than vanishing.
+ */
+@Composable
+private fun BottomBar(backStack: SnapshotStateList<Destination>, onHeightChanged: (Dp) -> Unit, modifier: Modifier) {
+    val current = backStack.lastOrNull()
+    val density = LocalDensity.current
+    AnimatedVisibility(
+        visible = current in Destination.topLevel,
+        enter = slideInVertically { it },
+        exit = slideOutVertically { it },
+        modifier = modifier,
+    ) {
+        NavigationBar(Modifier.onSizeChanged { size -> if (size.height > 0) onHeightChanged(with(density) { size.height.toDp() }) }) {
+            Destination.topLevel.forEach { destination ->
+                NavigationBarItem(
+                    selected = current == destination,
+                    onClick = { backStack.showTopLevel(destination) },
+                    icon = { Icon(destination.icon, contentDescription = null) },
+                    label = { Text(stringResource(destination.label)) },
+                )
             }
         }
     }

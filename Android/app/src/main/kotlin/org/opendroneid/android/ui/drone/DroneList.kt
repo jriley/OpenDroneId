@@ -15,6 +15,8 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -35,41 +37,49 @@ fun DroneList(
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(modifier) {
-        items(rows, key = DroneRowState::id) { row ->
-            DroneRow(row, { onSelect(row.id) }, { onOpenDetails(row.id) })
-        }
+        items(rows, key = DroneRowState::id) { row -> DroneRow(row, onSelect, onOpenDetails) }
     }
 }
 
+/**
+ * One drone. Each slot captures only what it shows, and the text that changes with every update
+ * is read through state, so a new summary or signal line recomposes those lines alone, not the
+ * whole [ListItem].
+ */
 @Composable
-private fun DroneRow(row: DroneRowState, onClick: () -> Unit, onOpenDetails: () -> Unit) {
+private fun DroneRow(row: DroneRowState, onSelect: (Long) -> Unit, onOpenDetails: (Long) -> Unit) {
+    val id = row.id
+    val hasId = row.hasId
+    val ids by rememberUpdatedState(row.ids)
+    val summary by rememberUpdatedState(row.summary)
+    val signal by rememberUpdatedState(row.signal)
     ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.clickable { onSelect(id) },
         colors = if (row.isSelected) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else ListItemDefaults.colors(),
         leadingContent = {
             // Faded until a Basic ID arrives, as the green tint used to mark.
             Image(
                 painterResource(R.mipmap.ic_plane_icon),
                 contentDescription = stringResource(R.string.drone_icon_content_description),
-                alpha = if (row.hasId) 1f else NO_ID_ALPHA,
+                alpha = if (hasId) 1f else NO_ID_ALPHA,
                 modifier = Modifier.size(ICON_SIZE),
             )
         },
         headlineContent = {
             Column {
-                row.ids.forEach { id ->
-                    Text(id.text, maxLines = 1, overflow = TextOverflow.Ellipsis, style = if (id.isLong) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyLarge)
+                ids.forEach { line ->
+                    Text(line.text, maxLines = 1, overflow = TextOverflow.Ellipsis, style = if (line.isLong) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyLarge)
                 }
             }
         },
         supportingContent = {
             Column {
-                Text(row.summary)
-                Text(row.signal, style = MaterialTheme.typography.labelSmall)
+                Text(summary)
+                Text(signal, style = MaterialTheme.typography.labelSmall)
             }
         },
         trailingContent = {
-            FilledTonalIconButton(onClick = onOpenDetails, modifier = Modifier.size(MinTouchTarget)) {
+            FilledTonalIconButton(onClick = { onOpenDetails(id) }, modifier = Modifier.size(MinTouchTarget)) {
                 Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.info))
             }
         },
