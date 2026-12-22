@@ -122,6 +122,8 @@
     <!-- Compose UI (steps 3 and 4) -->
     <string name="nav_map">Carte</string>
     <string name="settings">Paramètres</string>
+    <string name="nav_coming_soon">Bientôt</string>
+    <string name="coming_soon_message">D\'autres fonctionnalités arriveront dans les prochaines versions bêta.</string>
     <string name="back">Retour</string>
     <string name="startup_permissions_missing">Des autorisations manquent : certaines radios ne peuvent pas être scannées.</string>
     <string name="startup_grant">Autoriser</string>

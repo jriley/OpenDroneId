@@ -123,6 +123,8 @@
     <!-- Compose UI (steps 3 and 4) -->
     <string name="nav_map">地図</string>
     <string name="settings">設定</string>
+    <string name="nav_coming_soon">近日公開</string>
+    <string name="coming_soon_message">今後のベータ版で機能を追加予定です。</string>
     <string name="back">戻る</string>
     <string name="startup_permissions_missing">一部の権限がないため、一部の無線をスキャンできません。</string>
     <string name="startup_grant">許可</string>

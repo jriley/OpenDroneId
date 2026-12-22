@@ -4,15 +4,24 @@ import android.app.Activity
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,8 +31,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.entryProvider
@@ -35,6 +48,7 @@ import org.opendroneid.android.ui.drone.DroneDetailScreen
 import org.opendroneid.android.ui.map.GoogleMapType
 import org.opendroneid.android.ui.map.MapContent
 import org.opendroneid.android.ui.map.MapScreen
+import org.opendroneid.android.ui.placeholder.ComingSoonScreen
 import org.opendroneid.android.ui.settings.SettingsActions
 import org.opendroneid.android.ui.settings.SettingsScreen
 import org.opendroneid.android.ui.settings.SettingsState
@@ -64,10 +78,53 @@ fun OpenDroneIdApp(scan: ScanViewModel, startup: StartupViewModel) {
     LaunchedEffect(Unit) { startup.gains.collect { scan.restartScanners() } }
 
     val current = backStack.lastOrNull()
-    Scaffold(
-        bottomBar = {
-            if (current in Destination.topLevel) {
-                NavigationBar {
+    val density = LocalDensity.current
+    // The bar's measured height, kept while it slides away, so the screens under it don't jump.
+    var barHeight by remember { mutableStateOf(0.dp) }
+    Surface(color = MaterialTheme.colorScheme.background) {
+        Box(Modifier.fillMaxSize()) {
+            // A top-level screen sits above the bar, and the bar handles the navigation-bar inset.
+            val aboveBar = Modifier.padding(bottom = barHeight).consumeWindowInsets(WindowInsets.navigationBars)
+            NavDisplay(
+                backStack = backStack,
+                onBack = { backStack.removeLastOrNull() },
+                entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
+                transitionSpec = ScreenTransitions.push(),
+                popTransitionSpec = ScreenTransitions.pop(),
+                predictivePopTransitionSpec = ScreenTransitions.predictivePop(),
+                entryProvider = entryProvider {
+                    entry<Destination.Map>(metadata = ScreenTransitions.tab(Destination.topLevel.indexOf(Destination.Map))) {
+                        val drones by scan.drones.collectAsStateWithLifecycle()
+                        val tracks by scan.tracks.collectAsStateWithLifecycle()
+                        MapScreen(
+                            content = MapContent(drones, tracks),
+                            googleMapType = googleMapType,
+                            onClear = scan::clear,
+                            onOpenDetails = { id -> backStack.add(Destination.DroneDetail(id)) },
+                            banner = { ReadinessBanner(readiness, onRequestPermissions = requestPermissions) },
+                            modifier = aboveBar,
+                        )
+                    }
+                    entry<Destination.ComingSoon>(metadata = ScreenTransitions.tab(Destination.topLevel.indexOf(Destination.ComingSoon))) {
+                        ComingSoonScreen(aboveBar)
+                    }
+                    entry<Destination.Settings>(metadata = ScreenTransitions.tab(Destination.topLevel.indexOf(Destination.Settings))) {
+                        SettingsScreen(settingsState(scan, googleMapType), settingsActions(scan) { googleMapType = it }, aboveBar)
+                    }
+                    entry<Destination.DroneDetail> { destination ->
+                        val drones by scan.drones.collectAsStateWithLifecycle()
+                        DroneDetailScreen(drones.firstOrNull { it.id == destination.droneId }, onBack = { backStack.removeLastOrNull() })
+                    }
+                },
+            )
+            // Slides away with the screens that cover it, rather than vanishing.
+            AnimatedVisibility(
+                visible = current in Destination.topLevel,
+                enter = slideInVertically { it },
+                exit = slideOutVertically { it },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
+                NavigationBar(Modifier.onSizeChanged { size -> if (size.height > 0) barHeight = with(density) { size.height.toDp() } }) {
                     Destination.topLevel.forEach { destination ->
                         NavigationBarItem(
                             selected = current == destination,
@@ -78,34 +135,7 @@ fun OpenDroneIdApp(scan: ScanViewModel, startup: StartupViewModel) {
                     }
                 }
             }
-        },
-    ) { padding ->
-        NavDisplay(
-            backStack = backStack,
-            onBack = { backStack.removeLastOrNull() },
-            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-            entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
-            entryProvider = entryProvider {
-                entry<Destination.Map> {
-                    val drones by scan.drones.collectAsStateWithLifecycle()
-                    val tracks by scan.tracks.collectAsStateWithLifecycle()
-                    MapScreen(
-                        content = MapContent(drones, tracks),
-                        googleMapType = googleMapType,
-                        onClear = scan::clear,
-                        onOpenDetails = { id -> backStack.add(Destination.DroneDetail(id)) },
-                        banner = { ReadinessBanner(readiness, onRequestPermissions = requestPermissions) },
-                    )
-                }
-                entry<Destination.Settings> {
-                    SettingsScreen(settingsState(scan, googleMapType), settingsActions(scan) { googleMapType = it })
-                }
-                entry<Destination.DroneDetail> { destination ->
-                    val drones by scan.drones.collectAsStateWithLifecycle()
-                    DroneDetailScreen(drones.firstOrNull { it.id == destination.droneId }, onBack = { backStack.removeLastOrNull() })
-                }
-            },
-        )
+        }
     }
 }
 
@@ -149,7 +179,7 @@ private fun settingsActions(scan: ScanViewModel, onGoogleMapType: (GoogleMapType
         }
     }
 
-/** Switching tabs keeps the map at the bottom, so Back from Settings returns to it. */
+/** Switching tabs keeps the map at the bottom, so Back from any other tab returns to it. */
 private fun SnapshotStateList<Destination>.showTopLevel(destination: Destination) {
     clear()
     add(Destination.Map)
@@ -157,7 +187,15 @@ private fun SnapshotStateList<Destination>.showTopLevel(destination: Destination
 }
 
 private val Destination.icon
-    get() = if (this == Destination.Settings) Icons.Filled.Settings else Icons.Filled.LocationOn
+    get() = when (this) {
+        Destination.Settings -> Icons.Filled.Settings
+        Destination.ComingSoon -> Icons.Filled.Star
+        else -> Icons.Filled.LocationOn
+    }
 
 private val Destination.label: Int
-    get() = if (this == Destination.Settings) R.string.settings else R.string.nav_map
+    get() = when (this) {
+        Destination.Settings -> R.string.settings
+        Destination.ComingSoon -> R.string.nav_coming_soon
+        else -> R.string.nav_map
+    }

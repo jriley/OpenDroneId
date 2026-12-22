@@ -5,8 +5,12 @@ import android.graphics.Color
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
@@ -20,6 +24,10 @@ import org.opendroneid.android.R
 import org.opendroneid.android.protocol.LatLon
 import org.opendroneid.android.store.Drone
 import org.osmdroid.config.Configuration
+import org.osmdroid.events.DelayedMapListener
+import org.osmdroid.events.MapListener
+import org.osmdroid.events.ScrollEvent
+import org.osmdroid.events.ZoomEvent
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
@@ -35,8 +43,13 @@ internal fun OsmDroneMap(content: MapContent, onSelect: (Long) -> Unit, modifier
     val context = LocalContext.current
     val currentOnSelect = rememberUpdatedState(onSelect)
     val unknown = stringResource(R.string.unknown)
-    val map = remember { osmMap(context) }
-    val overlays = remember { OsmOverlays(map) { id -> currentOnSelect.value(id) } }
+    var camera by rememberSaveable(stateSaver = MapCamera.Saver) { mutableStateOf<MapCamera?>(null) }
+    val map = remember {
+        osmMap(context, camera).apply {
+            addMapListener(DelayedMapListener(CameraListener { camera = it }, CAMERA_SAVE_DELAY_MILLIS))
+        }
+    }
+    val overlays = remember { OsmOverlays(map, hasCentred = camera != null) { id -> currentOnSelect.value(id) } }
     MapLifecycle(
         onEvent = { event ->
             when (event) {
@@ -54,7 +67,7 @@ internal fun OsmDroneMap(content: MapContent, onSelect: (Long) -> Unit, modifier
     AndroidView(factory = { map }, modifier = modifier.clipToBounds(), update = { overlays.show(content, unknown) })
 }
 
-private fun osmMap(context: Context): MapView {
+private fun osmMap(context: Context, camera: MapCamera?): MapView {
     Configuration.getInstance().apply {
         load(context, PreferenceManager.getDefaultSharedPreferences(context))
         userAgentValue = BuildConfig.APPLICATION_ID
@@ -64,16 +77,28 @@ private fun osmMap(context: Context): MapView {
         setMultiTouchControls(true)
         overlays += MyLocationNewOverlay(GpsMyLocationProvider(context), this).apply { enableMyLocation() }
         overlays += CompassOverlay(context, this).apply { enableCompass() }
-        controller.setZoom(INITIAL_ZOOM)
+        controller.setZoom(camera?.zoom ?: INITIAL_ZOOM)
+        camera?.let { controller.setCenter(GeoPoint(it.latitude, it.longitude)) }
+    }
+}
+
+/** Reports where the map looks after each pan or zoom. */
+private class CameraListener(private val onMove: (MapCamera) -> Unit) : MapListener {
+    override fun onScroll(event: ScrollEvent): Boolean = report(event.source)
+
+    override fun onZoom(event: ZoomEvent): Boolean = report(event.source)
+
+    private fun report(map: MapView): Boolean {
+        onMove(MapCamera(map.mapCenter.latitude, map.mapCenter.longitude, map.zoomLevelDouble))
+        return false
     }
 }
 
 /** The markers and tracks on [map], kept in step with each [MapContent]. */
-private class OsmOverlays(private val map: MapView, private val onSelect: (Long) -> Unit) {
+private class OsmOverlays(private val map: MapView, private var hasCentred: Boolean, private val onSelect: (Long) -> Unit) {
     private val drones = mutableMapOf<Long, Marker>()
     private val operators = mutableMapOf<Long, Marker>()
     private val tracks = mutableMapOf<Long, Polyline>()
-    private var hasCentred = false
 
     fun show(content: MapContent, unknown: String) {
         val ids = content.drones.mapTo(mutableSetOf(), Drone::id)
@@ -136,5 +161,6 @@ private val LatLon.geoPoint: GeoPoint get() = GeoPoint(latitude, longitude)
 
 private const val INITIAL_ZOOM = 3.0
 private const val FIRST_FIX_ZOOM = 17.0
+private const val CAMERA_SAVE_DELAY_MILLIS = 250L
 internal const val SELECTED_ALPHA = 1f
 internal const val UNSELECTED_ALPHA = 0.5f

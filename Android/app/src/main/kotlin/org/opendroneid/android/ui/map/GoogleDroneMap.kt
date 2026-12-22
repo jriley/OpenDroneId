@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -40,6 +41,7 @@ internal fun GoogleDroneMap(content: MapContent, mapType: GoogleMapType, onSelec
     val unknown = stringResource(R.string.unknown)
     val view = remember { MapView(context) }
     var overlays by remember { mutableStateOf<GoogleOverlays?>(null) }
+    var camera by rememberSaveable(stateSaver = MapCamera.Saver) { mutableStateOf<MapCamera?>(null) }
     MapLifecycle(
         onEvent = { event ->
             when (event) {
@@ -60,7 +62,8 @@ internal fun GoogleDroneMap(content: MapContent, mapType: GoogleMapType, onSelec
     LaunchedEffect(view) {
         view.getMapAsync { map ->
             val hasLocation = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-            overlays = GoogleOverlays(map, hasLocation) { id -> currentOnSelect.value(id) }
+            overlays = GoogleOverlays(map, hasLocation, camera) { id -> currentOnSelect.value(id) }
+            map.setOnCameraIdleListener { camera = map.cameraPosition.let { MapCamera(it.target.latitude, it.target.longitude, it.zoom.toDouble()) } }
         }
     }
     LaunchedEffect(overlays, content.selectedId) {
@@ -71,8 +74,9 @@ internal fun GoogleDroneMap(content: MapContent, mapType: GoogleMapType, onSelec
 }
 
 /** The markers and tracks on [map], kept in step with each [MapContent]. */
-private class GoogleOverlays(private val map: GoogleMap, hasLocation: Boolean, onSelect: (Long) -> Unit) {
+private class GoogleOverlays(private val map: GoogleMap, hasLocation: Boolean, camera: MapCamera?, onSelect: (Long) -> Unit) {
     private val drones = mutableMapOf<Long, Marker>()
+    private var hasCentred = camera != null
     private val operators = mutableMapOf<Long, Marker>()
     private val tracks = mutableMapOf<Long, Polyline>()
 
@@ -84,6 +88,7 @@ private class GoogleOverlays(private val map: GoogleMap, hasLocation: Boolean, o
             isMyLocationButtonEnabled = hasLocation
         }
         if (hasLocation) showMyLocation()
+        camera?.let { map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(it.latitude, it.longitude), it.zoom.toFloat())) }
         map.setOnMarkerClickListener { marker ->
             (marker.tag as? Long)?.let(onSelect)
             marker.tag is Long
@@ -106,7 +111,10 @@ private class GoogleOverlays(private val map: GoogleMap, hasLocation: Boolean, o
                 val marker = drones[drone.id] ?: map.addMarker(MarkerOptions().position(position.latLng))?.also { marker ->
                     marker.tag = drone.id
                     drones[drone.id] = marker
-                    if (drones.size == 1) map.moveCamera(CameraUpdateFactory.newLatLng(position.latLng))
+                    if (hasCentred.not()) {
+                        hasCentred = true
+                        map.moveCamera(CameraUpdateFactory.newLatLng(position.latLng))
+                    }
                 }
                 marker?.apply {
                     this.position = position.latLng

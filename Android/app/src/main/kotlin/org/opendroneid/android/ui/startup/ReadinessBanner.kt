@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -19,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.opendroneid.android.R
+import org.opendroneid.android.ui.theme.MinTouchTarget
 
 /**
  * One row for each thing stopping the receiver from hearing every transport, each with the button
@@ -73,6 +75,6 @@ private fun BannerRow(message: Int, action: Int, onClick: () -> Unit) {
             color = MaterialTheme.colorScheme.onErrorContainer,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onClick) { Text(stringResource(action)) }
+        TextButton(onClick = onClick, modifier = Modifier.heightIn(min = MinTouchTarget)) { Text(stringResource(action)) }
     }
 }

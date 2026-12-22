@@ -1,8 +1,8 @@
 package org.opendroneid.android.ui.map
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import org.opendroneid.android.BuildConfig
 import org.opendroneid.android.R
 import org.opendroneid.android.ui.drone.DroneList
+import org.opendroneid.android.ui.theme.MinTouchTarget
 
 /**
  * The start screen: the map, with the drones in a sheet the user drags up from the bottom.
@@ -60,7 +61,7 @@ fun MapScreen(
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = onClear, enabled = content.drones.isNotEmpty()) { Text(stringResource(R.string.Clear)) }
+                    TextButton(onClick = onClear, enabled = content.drones.isNotEmpty(), modifier = Modifier.heightIn(min = MinTouchTarget)) { Text(stringResource(R.string.Clear)) }
                 }
                 DroneList(
                     drones = content.drones,
@@ -88,5 +89,5 @@ fun MapScreen(
 }
 
 /** The sheet's header and its first drone. */
-private val SHEET_PEEK_HEIGHT = 190.dp
+private val SHEET_PEEK_HEIGHT = 200.dp
 private const val SHEET_MAX_FRACTION = 0.6f

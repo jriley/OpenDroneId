@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import org.opendroneid.android.R
 import org.opendroneid.android.app.HeardAgo
 import org.opendroneid.android.store.Drone
+import org.opendroneid.android.ui.theme.MinTouchTarget
 
 /** Everything a drone has broadcast, one card per message type. [drone] is null once the drone is gone. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -45,7 +47,7 @@ fun DroneDetailScreen(drone: Drone?, onBack: () -> Unit, modifier: Modifier = Mo
             TopAppBar(
                 title = { Text(drone?.primaryUasId ?: stringResource(R.string.unknown), maxLines = 1) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+                    IconButton(onClick = onBack, modifier = Modifier.size(MinTouchTarget)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
                 },
             )
         },

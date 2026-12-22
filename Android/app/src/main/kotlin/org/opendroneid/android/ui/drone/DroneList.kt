@@ -8,8 +8,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -18,12 +18,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -31,6 +29,7 @@ import org.opendroneid.android.R
 import org.opendroneid.android.app.HeardAgo
 import org.opendroneid.android.protocol.HeightType
 import org.opendroneid.android.store.Drone
+import org.opendroneid.android.ui.theme.MinTouchTarget
 
 /**
  * The drones heard, one row each. Tapping a row selects its drone on the map; the info button
@@ -85,27 +84,26 @@ private fun DroneRow(
             }
         },
         supportingContent = {
-            Text(
-                stringResource(
-                    R.string.drone_summary,
-                    text.roundMetres(location?.heightM) ?: unknown,
-                    stringResource(if (location?.heightType == HeightType.ABOVE_GROUND) R.string.height_over_ground else R.string.height_over_takeoff),
-                    text.roundSpeed(location?.speedHorizontalMps) ?: unknown,
-                    text.distance(drone.distanceM) ?: unknown,
-                ),
-            )
-        },
-        trailingContent = {
-            Column(horizontalAlignment = Alignment.End) {
+            Column {
+                Text(
+                    stringResource(
+                        R.string.drone_summary,
+                        text.roundMetres(location?.heightM) ?: unknown,
+                        stringResource(if (location?.heightType == HeightType.ABOVE_GROUND) R.string.height_over_ground else R.string.height_over_takeoff),
+                        text.roundSpeed(location?.speedHorizontalMps) ?: unknown,
+                        text.distance(drone.distanceM) ?: unknown,
+                    ),
+                )
                 val heardAgo = HeardAgo.of(drone.lastSeenMillis, nowMillis).text(resources)
                 Text(
                     text.rssi(drone.rssi, drone.lastTransport)?.let { stringResource(R.string.last_heard, it, heardAgo) } ?: heardAgo,
                     style = MaterialTheme.typography.labelSmall,
-                    textAlign = TextAlign.End,
                 )
-                IconButton(onClick = onOpenDetails) {
-                    Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.info))
-                }
+            }
+        },
+        trailingContent = {
+            FilledTonalIconButton(onClick = onOpenDetails, modifier = Modifier.size(MinTouchTarget)) {
+                Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.info))
             }
         },
     )
