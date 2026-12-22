@@ -15,6 +15,7 @@ import androidx.lifecycle.Observer;
 import androidx.lifecycle.ViewModelProvider;
 
 import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -118,6 +119,13 @@ public class DebugActivity extends AppCompatActivity {
         }
         checkWiFiSupport(menu);
         return true;
+    }
+
+    /** Null when the phone has no Bluetooth. */
+    @Nullable
+    private BluetoothAdapter bluetoothAdapter() {
+        BluetoothManager manager = getSystemService(BluetoothManager.class);
+        return manager != null ? manager.getAdapter() : null;
     }
 
     @RequiresApi(Build.VERSION_CODES.O)
@@ -230,7 +238,7 @@ public class DebugActivity extends AppCompatActivity {
                 return;
             }
         }
-        BluetoothAdapter adapter = receiver.getBluetoothAdapter();
+        BluetoothAdapter adapter = bluetoothAdapter();
         loggerFile = getLoggerFileDir(adapter != null ? adapter.getName() : "no-bluetooth");
 
         try {
@@ -328,7 +336,7 @@ public class DebugActivity extends AppCompatActivity {
             }
         }
 
-        BluetoothAdapter bluetoothAdapter = receiver.getBluetoothAdapter();
+        BluetoothAdapter bluetoothAdapter = bluetoothAdapter();
         if (bluetoothAdapter != null) {
             // Is Bluetooth turned on?
             if (!bluetoothAdapter.isEnabled()) {

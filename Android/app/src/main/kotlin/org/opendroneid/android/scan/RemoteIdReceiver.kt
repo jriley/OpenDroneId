@@ -8,22 +8,23 @@ package org.opendroneid.android.scan
 
 import android.content.Context
 import io.github.oshai.kotlinlogging.KotlinLogging
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import org.opendroneid.android.BuildConfig
 import org.opendroneid.android.log.LogWriter
 import org.opendroneid.android.protocol.LatLon
 import org.opendroneid.android.store.Drone
@@ -33,23 +34,22 @@ private val logger = KotlinLogging.logger {}
 
 /**
  * Runs the Bluetooth, Wi-Fi beacon and Wi-Fi Aware scanners into one [DroneStore], and writes
- * every sighting to the CSV log when one is set. Everything runs on the main thread.
- * Debug builds log every sighting, and every build logs a count per transport every 10 s.
+ * every sighting to the CSV log when one is set. Sightings are handled in [scope], one at a
+ * time, off the main thread by default. Debug builds log every sighting, and every build logs
+ * a count per transport every 10 s.
  *
  * Call [start] when the screen is visible and [stop] when it isn't, then [close] when done.
  * Bluetooth and Wi-Fi Aware scanning can each be switched off on their own while it runs.
  */
-class RemoteIdReceiver @JvmOverloads constructor(
-    context: Context,
-    /** Also runs [BluetoothDiagnosticScanner], an unfiltered scan for troubleshooting. */
-    runDiagnosticScan: Boolean = BuildConfig.DEBUG,
+class RemoteIdReceiver(
+    private val scanners: RemoteIdScanners,
+    private val store: DroneStore = DroneStore(),
+    /** Must run one coroutine at a time: [DroneStore] isn't thread-safe. */
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1)),
 ) {
-    private val bluetooth = BluetoothRemoteIdScanner(context)
-    private val diagnostic = if (runDiagnosticScan) BluetoothDiagnosticScanner(bluetooth) else null
-    private val wifiBeacon = WifiBeaconScanner(context)
-    private val wifiAware = WifiAwareScanner(context)
-    private val store = DroneStore(System::currentTimeMillis)
-    private val scope = MainScope()
+    /** For Java callers: the phone's own scanners. */
+    constructor(context: Context) : this(RemoteIdScanners.create(context))
+
     private var scanning: Job? = null
 
     /** Sightings per transport since the last summary line. */
@@ -72,9 +72,8 @@ class RemoteIdReceiver @JvmOverloads constructor(
     var receiverPosition: LatLon? = null
 
     /** Where sightings are logged; null for no log. */
+    @Volatile
     var csvLog: LogWriter? = null
-
-    val bluetoothAdapter get() = bluetooth.adapter
 
     fun setBluetoothEnabled(enabled: Boolean) {
         logger.info { "RemoteIdReceiver.setBluetoothEnabled: enabled:$enabled" }
@@ -92,9 +91,9 @@ class RemoteIdReceiver @JvmOverloads constructor(
             scanning = scope.launch {
                 launch {
                     merge(
-                        _bluetoothEnabled.whileOn { bluetooth.sightings() },
-                        wifiBeacon.sightings(),
-                        _wifiAwareEnabled.whileOn { wifiAware.sightings() },
+                        _bluetoothEnabled.whileOn { scanners.bluetooth.sightings() },
+                        scanners.wifiBeacon.sightings(),
+                        _wifiAwareEnabled.whileOn { scanners.wifiAware.sightings() },
                     ).collect(::onSighting)
                 }
                 launch {
@@ -103,7 +102,7 @@ class RemoteIdReceiver @JvmOverloads constructor(
                         store.expire()
                     }
                 }
-                diagnostic?.let { scan -> launch { _bluetoothEnabled.collectLatest { on -> if (on) scan.run() } } }
+                scanners.diagnostic?.let { scan -> launch { _bluetoothEnabled.collectLatest { on -> if (on) scan.run() } } }
                 launch {
                     while (isActive) {
                         delay(SUMMARY_MILLIS)
@@ -120,7 +119,9 @@ class RemoteIdReceiver @JvmOverloads constructor(
     }
 
     /** Forgets every drone. */
-    fun clear() = store.clear()
+    fun clear() {
+        scope.launch { store.clear() }
+    }
 
     fun close() {
         stop()

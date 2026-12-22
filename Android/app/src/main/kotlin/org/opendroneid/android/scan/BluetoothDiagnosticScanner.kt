@@ -1,18 +1,12 @@
 package org.opendroneid.android.scan
 
-import android.annotation.SuppressLint
-import android.bluetooth.le.BluetoothLeScanner
-import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanRecord
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.os.Build
 import io.github.oshai.kotlinlogging.KotlinLogging
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.opendroneid.android.protocol.toHex
@@ -45,34 +39,7 @@ class BluetoothDiagnosticScanner(
                 logSummary()
             }
         }
-        results().collect(::record)
-    }
-
-    @SuppressLint("MissingPermission") // hasScanPermission() is checked first.
-    private fun results(): Flow<ScanResult> = callbackFlow {
-        val scanner = remoteId.adapter?.takeIf { it.isEnabled && remoteId.hasScanPermission() }?.bluetoothLeScanner
-        val callback = object : ScanCallback() {
-            override fun onScanResult(callbackType: Int, result: ScanResult) {
-                trySend(result)
-            }
-
-            override fun onBatchScanResults(results: MutableList<ScanResult>) {
-                results.forEach { trySend(it) }
-            }
-
-            override fun onScanFailed(errorCode: Int) {
-                logger.error { "Diagnostic Bluetooth scan failed, error $errorCode" }
-                close()
-            }
-        }
-        if (scanner == null) {
-            logger.warn { "Diagnostic Bluetooth scan not started: Bluetooth off or BLUETOOTH_SCAN not granted" }
-            close()
-        } else {
-            logger.info { "Diagnostic Bluetooth scan started: no filter, ${if (remoteId.supportsLongRange()) "all PHYs" else "legacy only"}" }
-            scanner.startScan(null, settings(), callback)
-        }
-        awaitClose { scanner?.let { stopQuietly(it, callback) } }
+        remoteId.scan(filters = null, settings()).collect(::record)
     }
 
     private fun settings(): ScanSettings {
@@ -89,44 +56,25 @@ class BluetoothDiagnosticScanner(
         advertisements++
         devicesThisPeriod += address
         if (devicesEver.add(address)) {
-            logger.trace { "New device $address ${result.rssi} dBm: ${record?.describe() ?: "no scan record"}" }
+            logger.trace { "BluetoothDiagnosticScanner.record: isNewDevice:true, address:$address, rssi:${result.rssi}, ${record?.describe() ?: "hasScanRecord:false"}" }
         }
         if (record?.mentionsRemoteId() == true) {
             remoteIdAdvertisements++
             logger.debug {
-                "Remote ID advertisement from $address ${result.rssi} dBm, ${result.phyDescription()}: " +
-                    "service data ${record.getServiceData(BluetoothRemoteIdScanner.SERVICE_UUID)?.toHex() ?: "none"}, " +
-                    "raw ${record.bytes?.toHex() ?: "none"}"
+                "BluetoothDiagnosticScanner.record: mentionsRemoteId:true, address:$address, rssi:${result.rssi}, ${result.phyDescription()}, " +
+                    "serviceData:${record.getServiceData(BluetoothRemoteIdScanner.SERVICE_UUID)?.toHex()}, raw:${record.bytes?.toHex()}"
             }
         }
     }
 
     private fun logSummary() {
         logger.info {
-            "Diagnostic Bluetooth scan, last ${summaryMillis / 1000} s: $advertisements advertisements " +
-                "from ${devicesThisPeriod.size} devices, $remoteIdAdvertisements mention 0xFFFA"
+            "BluetoothDiagnosticScanner.logSummary: summaryMillis:$summaryMillis, advertisements:$advertisements, " +
+                "remoteIdAdvertisements:$remoteIdAdvertisements, devicesThisPeriod.size:${devicesThisPeriod.size}"
         }
         advertisements = 0
         remoteIdAdvertisements = 0
         devicesThisPeriod.clear()
-    }
-
-    @SuppressLint("MissingPermission")
-    private fun stopQuietly(scanner: BluetoothLeScanner, callback: ScanCallback) {
-        try {
-            scanner.stopScan(callback)
-        } catch (e: IllegalStateException) {
-            logger.debug(e) { "Diagnostic stopScan after Bluetooth turned off" }
-        } catch (e: SecurityException) {
-            logger.warn(e) { "Diagnostic stopScan without BLUETOOTH_SCAN" }
-        }
-    }
-
-    private companion object {
-        const val DEFAULT_SUMMARY_MILLIS = 10_000L
-
-        /** AD type 0x16 (16-bit service data) followed by 0xFFFA, little-endian. */
-        val RAW_SERVICE_DATA_HEADER = byteArrayOf(0x16, 0xFA.toByte(), 0xFF.toByte())
     }
 
     /** Service data, a listed service UUID, or the raw bytes: any sign of 0xFFFA. */
@@ -135,19 +83,26 @@ class BluetoothDiagnosticScanner(
             serviceUuids?.contains(BluetoothRemoteIdScanner.SERVICE_UUID) == true ||
             bytes?.containsSequence(RAW_SERVICE_DATA_HEADER) == true
 
+    /** The record's IDs for the trace log. Leaves out the device name, which can name its owner (LOG-4). */
     private fun ScanRecord.describe(): String {
-        val manufacturers = manufacturerSpecificData?.let { data -> (0 until data.size()).map { "0x%04X".format(data.keyAt(it)) } }.orEmpty()
-        return "name ${deviceName ?: "none"}, manufacturer IDs $manufacturers, " +
-            "service UUIDs ${serviceUuids.orEmpty()}, service data UUIDs ${serviceData?.keys.orEmpty()}"
+        val manufacturerIds = manufacturerSpecificData?.let { data -> (0 until data.size()).map { "0x%04X".format(data.keyAt(it)) } }.orEmpty()
+        return "manufacturerIds:$manufacturerIds, serviceUuids:${serviceUuids.orEmpty()}, serviceDataUuids:${serviceData?.keys.orEmpty()}"
     }
 
     private fun ScanResult.phyDescription(): String =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            "${if (isLegacy) "legacy" else "extended"}, primary PHY $primaryPhy, secondary PHY $secondaryPhy"
+            "isLegacy:$isLegacy, primaryPhy:$primaryPhy, secondaryPhy:$secondaryPhy"
         } else {
-            "legacy"
+            "isLegacy:true"
         }
 
     private fun ByteArray.containsSequence(sequence: ByteArray): Boolean =
         (0..size - sequence.size).any { start -> sequence.indices.all { this[start + it] == sequence[it] } }
+
+    private companion object {
+        const val DEFAULT_SUMMARY_MILLIS = 10_000L
+
+        /** AD type 0x16 (16-bit service data) followed by 0xFFFA, little-endian. */
+        val RAW_SERVICE_DATA_HEADER = byteArrayOf(0x16, 0xFA.toByte(), 0xFF.toByte())
+    }
 }

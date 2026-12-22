@@ -34,10 +34,11 @@ private val logger = KotlinLogging.logger {}
  * covers drones that change their Bluetooth address and drones heard on several radios.
  * Drones not heard for [expireAfterMillis] are dropped by [expire].
  *
- * Not thread-safe: call it from one thread (the scanners deliver on the main thread).
+ * Not thread-safe: call it from one thread, or one coroutine at a time. RemoteIdReceiver does so
+ * through a single-threaded scope; making the store itself thread-safe is a listed follow-up.
  */
 class DroneStore(
-    private val clockMillis: () -> Long,
+    private val clockMillis: () -> Long = System::currentTimeMillis,
     private val expireAfterMillis: Long = DEFAULT_EXPIRE_AFTER_MILLIS,
 ) {
     private val drones = LinkedHashMap<Long, Drone>()

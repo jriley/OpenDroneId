@@ -21,6 +21,8 @@ import android.net.wifi.aware.SubscribeDiscoverySession
 import android.net.wifi.aware.WifiAwareManager
 import android.net.wifi.aware.WifiAwareSession
 import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
 import android.os.SystemClock
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
@@ -29,6 +31,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.map
 import org.opendroneid.android.protocol.OdidFrames
 
 private val logger = KotlinLogging.logger {}
@@ -37,7 +40,7 @@ private val logger = KotlinLogging.logger {}
  * Scans for Remote ID over Wi-Fi Aware (NaN) by subscribing to the `org.opendroneid.remoteid`
  * service. Needs Android 8.0 and a phone with Wi-Fi Aware.
  */
-class WifiAwareScanner(context: Context) {
+class WifiAwareScanner(context: Context) : SightingSource {
     private val context = context.applicationContext
 
     val isSupported: Boolean =
@@ -47,14 +50,22 @@ class WifiAwareScanner(context: Context) {
     /**
      * Sightings while collected; empty on phones without Wi-Fi Aware. When Wi-Fi Aware stops
      * being available (Wi-Fi off, hotspot on), the session closes and a new one starts when it
-     * becomes available again. A failed attach or subscribe is retried the same way.
+     * becomes available again. A failed attach or subscribe is retried the same way. Each
+     * discovery is decoded in the collector's context.
      */
-    fun sightings(): Flow<Sighting> =
-        if (isSupported) awareSightings() else emptyFlow()
+    override fun sightings(): Flow<Sighting> =
+        if (isSupported) discoveries().map(::toSighting) else emptyFlow()
 
     @RequiresApi(Build.VERSION_CODES.O)
     @SuppressLint("MissingPermission") // hasPermissions() is checked before attaching.
-    private fun awareSightings(): Flow<Sighting> = callbackFlow {
+    /**
+     * The session's state is touched only on its own background thread: every Wi-Fi Aware and
+     * broadcast callback is delivered there, and starting and closing are posted to it.
+     * Nothing runs on the main thread, and the collector's context is left alone.
+     */
+    private fun discoveries(): Flow<Discovery> = callbackFlow {
+        val thread = HandlerThread(THREAD_NAME).apply { start() }
+        val handler = Handler(thread.looper)
         val manager = context.getSystemService(WifiAwareManager::class.java)
         var session: WifiAwareSession? = null
         var attaching = false
@@ -74,7 +85,7 @@ class WifiAwareScanner(context: Context) {
                     attached.close()
                 } else {
                     session = attached
-                    attached.subscribe(SubscribeConfig.Builder().setServiceName(SERVICE_NAME).build(), discovery(attached), null)
+                    attached.subscribe(SubscribeConfig.Builder().setServiceName(SERVICE_NAME).build(), discovery(attached), handler)
                 }
             }
 
@@ -90,7 +101,7 @@ class WifiAwareScanner(context: Context) {
                     hasPermissions().not() -> logger.warn { "WifiAwareScanner.attachIfAvailable: hasPermissions:false" }
                     session == null && attaching.not() -> {
                         attaching = true
-                        manager.attach(this, null)
+                        manager.attach(this, handler)
                     }
                 }
             }
@@ -116,16 +127,7 @@ class WifiAwareScanner(context: Context) {
                 }
 
                 override fun onServiceDiscovered(peer: PeerHandle, serviceInfo: ByteArray, matchFilter: List<ByteArray>) {
-                    trySend(
-                        Sighting(
-                            transport = Transport.WIFI_NAN,
-                            address = peer.hashCode().toString(),
-                            rssi = 0,
-                            timestampNanos = SystemClock.elapsedRealtimeNanos(),
-                            payload = serviceInfo,
-                            frame = OdidFrames.fromNanServiceInfo(serviceInfo),
-                        ),
-                    )
+                    trySend(Discovery(peer.hashCode().toString(), SystemClock.elapsedRealtimeNanos(), serviceInfo))
                 }
             }
         }
@@ -143,13 +145,16 @@ class WifiAwareScanner(context: Context) {
 
         ContextCompat.registerReceiver(
             context, stateReceiver, IntentFilter(WifiAwareManager.ACTION_WIFI_AWARE_STATE_CHANGED),
-            ContextCompat.RECEIVER_NOT_EXPORTED,
+            null, handler, ContextCompat.RECEIVER_NOT_EXPORTED,
         )
-        attacher.attachIfAvailable()
+        handler.post { attacher.attachIfAvailable() }
         awaitClose {
-            closed = true
-            context.unregisterReceiver(stateReceiver)
-            closeSession()
+            handler.post {
+                closed = true
+                context.unregisterReceiver(stateReceiver)
+                closeSession()
+                thread.quitSafely()
+            }
         }
     }
 
@@ -159,7 +164,21 @@ class WifiAwareScanner(context: Context) {
             Manifest.permission.NEARBY_WIFI_DEVICES.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU },
         ).all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
 
+    private fun toSighting(discovery: Discovery): Sighting =
+        Sighting(
+            transport = Transport.WIFI_NAN,
+            address = discovery.address,
+            rssi = 0,
+            timestampNanos = discovery.timestampNanos,
+            payload = discovery.serviceInfo,
+            frame = OdidFrames.fromNanServiceInfo(discovery.serviceInfo),
+        )
+
+    /** A service discovery as it arrived, before decoding. */
+    private class Discovery(val address: String, val timestampNanos: Long, val serviceInfo: ByteArray)
+
     private companion object {
         const val SERVICE_NAME = "org.opendroneid.remoteid"
+        const val THREAD_NAME = "wifi-aware-scanner"
     }
 }

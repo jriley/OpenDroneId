@@ -24,6 +24,7 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.mapNotNull
 import org.opendroneid.android.protocol.OdidFrames
 
 private val logger = KotlinLogging.logger {}
@@ -31,26 +32,42 @@ private val logger = KotlinLogging.logger {}
 /**
  * Scans for Remote ID over Bluetooth: legacy advertising, and extended advertising on the
  * 1M and LE Coded (long range) PHYs where the phone supports them.
+ *
+ * Uses and keeps only the application context, never the activity it may be given.
  */
-class BluetoothRemoteIdScanner(private val context: Context) {
-
+class BluetoothRemoteIdScanner(
+    context: Context,
     /** Null when the phone has no Bluetooth. */
-    val adapter: BluetoothAdapter? = context.getSystemService(BluetoothManager::class.java)?.adapter
+    val adapter: BluetoothAdapter? = context.applicationContext.getSystemService(BluetoothManager::class.java)?.adapter,
+    private val limiter: BluetoothScanLimiter = BluetoothScanLimiter.shared,
+) : SightingSource {
+    private val context = context.applicationContext
 
     /**
      * Sightings while collected. Completes at once, after logging why, when Bluetooth is off or
-     * BLUETOOTH_SCAN is not granted; collect again once that changes.
+     * BLUETOOTH_SCAN is not granted; collect again once that changes. Results are decoded in
+     * the collector's context, not on the main thread the scan callbacks arrive on.
      */
-    fun sightings(): Flow<Sighting> = callbackFlow {
-        val scanner = availableScanner()
+    override fun sightings(): Flow<Sighting> =
+        supportsLongRange().let { isLongRangeSupported ->
+            logger.info { "BluetoothRemoteIdScanner.sightings: isLongRangeSupported:$isLongRangeSupported" }
+            scan(listOf(remoteIdFilter()), scanSettings(isLongRangeSupported)).mapNotNull(::toSighting)
+        }
+
+    /**
+     * Results while collected, from a scan with [filters], or of every advertisement for null.
+     * Waits for [limiter] before it starts. Completes at once when Bluetooth is off or
+     * BLUETOOTH_SCAN is not granted.
+     */
+    internal fun scan(filters: List<ScanFilter>?, settings: ScanSettings): Flow<ScanResult> = callbackFlow {
         val callback = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
-                toSighting(result)?.let { trySend(it) }
+                trySend(result)
             }
 
             override fun onBatchScanResults(results: MutableList<ScanResult>) {
                 logger.debug { "BluetoothRemoteIdScanner.onBatchScanResults: results.size:${results.size}" }
-                results.mapNotNull(::toSighting).forEach { trySend(it) }
+                results.forEach { trySend(it) }
             }
 
             override fun onScanFailed(errorCode: Int) {
@@ -59,27 +76,27 @@ class BluetoothRemoteIdScanner(private val context: Context) {
             }
         }
 
+        val scanner = availableScanner()
         if (scanner == null) {
-            logger.warn { "BluetoothRemoteIdScanner.sightings: isEnabled:${adapter?.isEnabled}, hasScanPermission:${hasScanPermission()}" }
+            logger.warn { "BluetoothRemoteIdScanner.scan: isEnabled:${adapter?.isEnabled}, hasScanPermission:${hasScanPermission()}" }
             close()
         } else {
-            supportsLongRange().let { isLongRangeSupported ->
-                logger.info { "BluetoothRemoteIdScanner.sightings: isLongRangeSupported:$isLongRangeSupported" }
-                scanner.startScan(listOf(remoteIdFilter()), scanSettings(isLongRangeSupported), callback)
-            }
+            limiter.awaitTurn()
+            logger.info { "BluetoothRemoteIdScanner.scan: isFiltered:${filters != null}" }
+            scanner.startScan(filters, settings, callback)
         }
 
         awaitClose { scanner?.let { stopQuietly(it, callback) } }
     }
 
-    internal fun hasScanPermission(): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN) ==
-            PackageManager.PERMISSION_GRANTED
-
     internal fun supportsLongRange(): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             adapter?.let { it.isLeCodedPhySupported && it.isLeExtendedAdvertisingSupported } == true
+
+    private fun hasScanPermission(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN) ==
+            PackageManager.PERMISSION_GRANTED
 
     private fun availableScanner(): BluetoothLeScanner? =
         adapter?.takeIf { it.isEnabled && hasScanPermission() }?.bluetoothLeScanner

@@ -30,6 +30,8 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.opendroneid.android.protocol.OdidFrames
@@ -46,35 +48,40 @@ private val logger = KotlinLogging.logger {}
  */
 class WifiBeaconScanner(
     context: Context,
+    private val wifiManager: WifiManager? = context.applicationContext.getSystemService(WifiManager::class.java),
     private val scanIntervalMillis: Long = DEFAULT_SCAN_INTERVAL_MILLIS,
-) {
+) : SightingSource {
     private val context = context.applicationContext
-    private val wifiManager: WifiManager? = this.context.getSystemService(WifiManager::class.java)
 
     val isSupported: Boolean
         get() = wifiManager != null && context.packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI)
 
     /**
      * Sightings while collected. Wi-Fi must be on, ACCESS_FINE_LOCATION granted and Location
-     * switched on, or the scan results are empty.
+     * switched on, or the scan results are empty. The results are read and parsed in the
+     * collector's context, not on the main thread the broadcast arrives on.
      */
-    fun sightings(): Flow<Sighting> = callbackFlow {
+    override fun sightings(): Flow<Sighting> = flow {
         // A cached result comes back in later scans; only report each beacon once.
         val lastSeenMicros = HashMap<String, Long>()
+        resultsUpdated().collect {
+            val results = scanResults()
+            val fresh = results.filter { (lastSeenMicros[it.BSSID] ?: Long.MIN_VALUE) < it.timestamp }
+            fresh.forEach { lastSeenMicros[it.BSSID] = it.timestamp }
+            fresh.forEach { logger.trace { describe(it) } }
+            val sightings = fresh.flatMap(::toSightings)
+            logger.debug { "WifiBeaconScanner.sightings: results.size:${results.size}, fresh.size:${fresh.size}, sightings.size:${sightings.size}" }
+            sightings.forEach { emit(it) }
+        }
+    }
+
+    /** Emits each time a Wi-Fi scan brings new results, and requests a scan every [scanIntervalMillis]. */
+    private fun resultsUpdated(): Flow<Unit> = callbackFlow {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 val updated = intent.getBooleanExtra(WifiManager.EXTRA_RESULTS_UPDATED, false)
-                if (updated) {
-                    val results = scanResults()
-                    val fresh = results.filter { (lastSeenMicros[it.BSSID] ?: Long.MIN_VALUE) < it.timestamp }
-                    fresh.forEach { lastSeenMicros[it.BSSID] = it.timestamp }
-                    fresh.forEach { logger.trace { describe(it) } }
-                    val sightings = fresh.flatMap(::toSightings)
-                    logger.debug { "Wi-Fi scan: ${results.size} networks, ${fresh.size} new, ${sightings.size} Remote ID beacons" }
-                    sightings.forEach { trySend(it) }
-                } else {
-                    logger.debug { "Wi-Fi scan finished without new results (throttled)" }
-                }
+                logger.trace { "WifiBeaconScanner.onReceive: updated:$updated" }
+                if (updated) trySend(Unit)
             }
         }
         if (isSupported) {
@@ -89,11 +96,11 @@ class WifiBeaconScanner(
                 }
             }
         } else {
-            logger.warn { "Not scanning Wi-Fi beacons: no Wi-Fi" }
+            logger.warn { "WifiBeaconScanner.resultsUpdated: isSupported:false" }
             close()
         }
         awaitClose { if (isSupported) context.unregisterReceiver(receiver) }
-    }
+    }.conflate()
 
     @Suppress("DEPRECATION") // startScan is deprecated but still the only way to request a scan.
     private fun requestScan() {
