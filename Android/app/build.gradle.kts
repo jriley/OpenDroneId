@@ -18,6 +18,10 @@ val debugVersionSuffix = ".debug"
 // Set org.gradle.project.map in gradle.properties to "google_map" or "osm".
 val useGoogleMaps = providers.gradleProperty("org.gradle.project.map").orNull == "google_map"
 
+// Set MAPS_API_KEY in ~/.gradle/gradle.properties, outside the repo, so it is never committed.
+val mapsApiKey = if (useGoogleMaps) providers.gradleProperty("MAPS_API_KEY").orNull.orEmpty() else ""
+if (useGoogleMaps && mapsApiKey.isEmpty()) logger.warn("app: MAPS_API_KEY isn't set in ~/.gradle/gradle.properties, so the Google map shows no tiles.")
+
 android {
     namespace = "org.opendroneid.android"
     compileSdk = 37
@@ -31,6 +35,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("boolean", "USE_GOOGLE_MAPS", useGoogleMaps.toString())
+        manifestPlaceholders["mapsApiKey"] = mapsApiKey
     }
 
     buildTypes {

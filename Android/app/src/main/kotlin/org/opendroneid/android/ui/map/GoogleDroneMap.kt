@@ -83,6 +83,7 @@ private class GoogleOverlays(private val map: GoogleMap, hasLocation: Boolean, c
     private val operators = mutableMapOf<Long, Marker>()
     private val tracks = mutableMapOf<Long, Polyline>()
     private val shownTracks = mutableMapOf<Long, List<LatLon>>()
+    private var shownMapType: GoogleMapType? = null
 
     init {
         map.uiSettings.apply {
@@ -100,7 +101,10 @@ private class GoogleOverlays(private val map: GoogleMap, hasLocation: Boolean, c
     }
 
     fun show(markers: List<DroneMarker>, mapType: GoogleMapType) {
-        map.mapType = mapType.code
+        if (mapType != shownMapType) {
+            map.mapType = mapType.code
+            shownMapType = mapType
+        }
         val ids = markers.mapTo(mutableSetOf(), DroneMarker::id)
         drones.keys.filter { it !in ids }.forEach { drones.remove(it)?.remove() }
         operators.keys.filter { it !in ids }.forEach { operators.remove(it)?.remove() }

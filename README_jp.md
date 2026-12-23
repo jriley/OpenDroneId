@@ -46,7 +46,7 @@ OpenDroneIDシグナル仕様に合致するものがあれば、そのリモー
 https://developers.google.com/maps/documentation/android-sdk/get-api-key
 
 自身で生成したAPIキーを挿入する必要があります:
-`Android/app/src/main/res/values/google_maps_api.xml`
+`~/.gradle/gradle.properties` に `MAPS_API_KEY=` の行で（リポジトリの対象外です）
 
 
 ## 送信デバイス

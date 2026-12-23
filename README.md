@@ -41,8 +41,13 @@ The sources are on purpose not delivered with a Google Maps key.
 Please generate your own key as detailed here:
 https://developers.google.com/maps/documentation/android-sdk/get-api-key
 
-Your own generated Google Maps key must be inserted in:
-`Android/app/src/main/res/values/google_maps_api.xml`
+Put your key in your global Gradle properties, `~/.gradle/gradle.properties`, so it stays out of the repository:
+
+```properties
+MAPS_API_KEY=your-key
+```
+
+A CI build can set an `ORG_GRADLE_PROJECT_MAPS_API_KEY` environment variable instead.
 
 ## Transmitter Devices
 
