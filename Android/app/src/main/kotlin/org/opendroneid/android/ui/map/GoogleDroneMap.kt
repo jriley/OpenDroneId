@@ -119,7 +119,7 @@ private class GoogleOverlays(private val map: GoogleMap, hasLocation: Boolean, c
                     drones[shown.id] = marker
                     if (hasCentred.not()) {
                         hasCentred = true
-                        map.moveCamera(CameraUpdateFactory.newLatLng(position.latLng))
+                        map.animateCamera(CameraUpdateFactory.newLatLngZoom(position.latLng, STREET_ZOOM))
                     }
                 }
                 marker?.apply {
