@@ -27,7 +27,11 @@ import org.opendroneid.android.log.CsvLogState
 import org.opendroneid.android.log.CsvLogPreference
 import org.opendroneid.android.protocol.LatLon
 import org.opendroneid.android.scan.RemoteIdReceiver
+import org.opendroneid.android.scan.FakeScanSwitchPreference
 import org.opendroneid.android.scan.RemoteIdScanners
+import org.opendroneid.android.scan.ScanKind
+import org.opendroneid.android.scan.ScanSwitchState
+import org.opendroneid.android.scan.ScanSwitches
 import org.opendroneid.android.scan.Sighting
 import org.opendroneid.android.scan.SightingSource
 import org.opendroneid.android.store.DroneStore
@@ -45,6 +49,8 @@ class ScanViewModelTest {
     private val position = FakePosition()
     private val viewModels = mutableListOf<ScanViewModel>()
     private val preference = FakePreference()
+    private val switchPreference = FakeScanSwitchPreference()
+    private val switches = ScanSwitches(switchPreference)
 
     @Before
     fun setUp() {
@@ -65,6 +71,29 @@ class ScanViewModelTest {
 
         assertEquals(1, bluetooth.collectors)
         assertEquals(1, position.collectors)
+    }
+
+    @Test
+    fun `the scans run while the screen shows and stop in the background`() = scanTest {
+        val viewModel = viewModel()
+
+        viewModel.onScreenVisible()
+        assertEquals(ScanSwitchState(), switches.active.value)
+
+        viewModel.onScreenHidden()
+        advanceTimeBy(GRACE_MILLIS + 1)
+        runCurrent()
+        assertEquals(ScanSwitchState.AllOff, switches.active.value)
+    }
+
+    @Test
+    fun `a scan switched in Settings is remembered`() = scanTest {
+        val viewModel = viewModel()
+
+        viewModel.setScan(ScanKind.BluetoothDevices, false)
+
+        assertEquals(false, switches.state.value.bluetoothDevices)
+        assertEquals(listOf(ScanKind.BluetoothDevices to false), switchPreference.saves)
     }
 
     @Test
@@ -213,6 +242,7 @@ class ScanViewModelTest {
         position = position,
         csvLogFiles = CsvLogFiles(listOf(csvDirectory), model = "model"),
         csvLogPreference = preference,
+        switches = switches,
         phoneName = { "phone" },
         backgroundDispatcher = dispatcher,
         stopGraceMillis = GRACE_MILLIS,

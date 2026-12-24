@@ -113,8 +113,8 @@
     <string name="nanHelp">Reception of Wi-Fi Neighbor-aware Network remote ID signals is possible only if the device has support for Wi-Fi NaN.&lt;br&gt;
         See the claimed support for this device for this feature in the options menu.&lt;br&gt;</string>
 
-    <string name="scan_bluetooth">Scanner Bluetooth</string>
-    <string name="scan_wifi_aware">Scanner Wi-Fi Aware</string>
+    <string name="scan_bluetooth">Remote ID Bluetooth</string>
+    <string name="scan_wifi_aware">Remote ID Wi-Fi Aware</string>
     <string name="heard_now">maintenant</string>
     <string name="heard_seconds_ago">il y a %1$d s</string>
     <string name="heard_minutes_ago">il y a %1$d min</string>
@@ -150,6 +150,13 @@
     <string name="ble_needs_permission">Une autorisation est nécessaire pour rechercher les appareils Bluetooth à proximité.</string>
     <string name="ble_bluetooth_off">Le Bluetooth est désactivé. Activez-le pour voir les appareils à proximité.</string>
     <string name="ble_unsupported">Ce téléphone n\'a pas de Bluetooth LE.</string>
+    <string name="scan_wifi_beacon">Remote ID Wi-Fi (balises)</string>
+    <string name="scan_wifi_devices">Appareils Wi-Fi</string>
+    <string name="scan_bluetooth_devices">Appareils Bluetooth</string>
+    <string name="scan_turn_on">Activer</string>
+    <string name="nearby_scanning_off">La recherche d\'appareils Wi-Fi est désactivée.</string>
+    <string name="ble_scanning_off">La recherche d\'appareils Bluetooth est désactivée.</string>
+    <string name="ble_company_id">Société 0x%1$04X</string>
     <string name="ble_address">Adresse %1$s</string>
     <string name="ble_address_changing">Adresse %1$s · %2$s</string>
     <plurals name="ble_addresses_seen">

@@ -25,6 +25,8 @@ import org.opendroneid.android.log.CsvLogPreference
 import org.opendroneid.android.log.SharedCsvLogPreference
 import org.opendroneid.android.log.LogWriter
 import org.opendroneid.android.scan.RemoteIdReceiver
+import org.opendroneid.android.scan.ScanKind
+import org.opendroneid.android.scan.ScanSwitches
 import java.io.IOException
 
 private val logger = KotlinLogging.logger {}
@@ -36,6 +38,7 @@ private val logger = KotlinLogging.logger {}
  *
  * The screen reports [onScreenVisible] and [onScreenHidden]. Scanning keeps going for
  * [stopGraceMillis] after the screen hides, so a rotation or a permission dialog doesn't restart it.
+ * The scan switches treat the app as in the foreground for as long as scanning goes on.
  *
  * @param phoneName the phone's name for the CSV log's file name; read only when a log opens.
  * @param backgroundDispatcher for disk work and anything else that must stay off the main thread.
@@ -45,6 +48,7 @@ class ScanViewModel(
     private val position: PositionSource,
     private val csvLogFiles: CsvLogFiles,
     private val csvLogPreference: CsvLogPreference,
+    private val switches: ScanSwitches,
     private val phoneName: () -> String,
     private val backgroundDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val stopGraceMillis: Long = DEFAULT_STOP_GRACE_MILLIS,
@@ -62,6 +66,7 @@ class ScanViewModel(
         stopping = null
         if (whileVisible?.isActive != true) {
             logger.info { "ScanViewModel.onScreenVisible: isScanning:false" }
+            switches.setForeground(true)
             receiver.start()
             whileVisible = viewModelScope.launch(backgroundDispatcher) {
                 position.updates().collect { receiver.receiverPosition = it }
@@ -116,9 +121,11 @@ class ScanViewModel(
         if (enabled) startCsvLog() else stopCsvLog()
     }
 
-    fun setBluetoothEnabled(enabled: Boolean) = receiver.setBluetoothEnabled(enabled)
-
-    fun setWifiAwareEnabled(enabled: Boolean) = receiver.setWifiAwareEnabled(enabled)
+    /** Switches one scan on or off, and remembers it. */
+    fun setScan(kind: ScanKind, on: Boolean) {
+        logger.info { "ScanViewModel.setScan: kind:$kind, on:$on" }
+        switches.set(kind, on)
+    }
 
     /** Forgets every drone and starts a new session in the CSV log. */
     fun clear() {
@@ -152,6 +159,7 @@ class ScanViewModel(
     private fun stopScanning() {
         whileVisible?.cancel()
         whileVisible = null
+        switches.setForeground(false)
         receiver.stop()
     }
 
@@ -181,6 +189,7 @@ class ScanViewModel(
                     position = PhonePosition(application),
                     csvLogFiles = CsvLogFiles.forApp(application),
                     csvLogPreference = SharedCsvLogPreference(application),
+                    switches = application.scanSwitches,
                     phoneName = { bluetoothName(application) },
                 )
             }

@@ -3,6 +3,7 @@ package org.opendroneid.android.scan
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -20,6 +21,7 @@ class RemoteIdReceiverTest {
     private val bluetooth = FakeSource()
     private val wifiBeacon = FakeSource()
     private val wifiAware = FakeSource()
+    private val switches = MutableStateFlow(ScanSwitchState())
 
     @Test
     fun `start scans with every scanner once`() = runTest {
@@ -40,11 +42,11 @@ class RemoteIdReceiverTest {
         receiver.start()
         runCurrent()
 
-        receiver.setBluetoothEnabled(false)
+        switches.value = switches.value.copy(bluetoothRemoteId = false)
         runCurrent()
         assertEquals(listOf(0, 1, 1), scanning())
 
-        receiver.setBluetoothEnabled(true)
+        switches.value = switches.value.copy(bluetoothRemoteId = true)
         runCurrent()
         assertEquals(listOf(1, 1, 1), scanning())
         assertEquals(2, bluetooth.starts)
@@ -57,11 +59,11 @@ class RemoteIdReceiverTest {
         receiver.start()
         runCurrent()
 
-        receiver.setWifiAwareEnabled(false)
+        switches.value = switches.value.copy(wifiAwareRemoteId = false)
         runCurrent()
         assertEquals(listOf(1, 1, 0), scanning())
 
-        receiver.setWifiAwareEnabled(true)
+        switches.value = switches.value.copy(wifiAwareRemoteId = true)
         runCurrent()
         assertEquals(listOf(1, 1, 1), scanning())
         assertEquals(2, wifiAware.starts)
@@ -69,9 +71,26 @@ class RemoteIdReceiverTest {
     }
 
     @Test
+    fun `switching Wi-Fi Remote ID off stops only the beacon scan, and on starts it again`() = runTest {
+        val receiver = receiver()
+        receiver.start()
+        runCurrent()
+
+        switches.value = switches.value.copy(wifiRemoteId = false)
+        runCurrent()
+        assertEquals(listOf(1, 0, 1), scanning())
+
+        switches.value = switches.value.copy(wifiRemoteId = true)
+        runCurrent()
+        assertEquals(listOf(1, 1, 1), scanning())
+        assertEquals(2, wifiBeacon.starts)
+        receiver.close()
+    }
+
+    @Test
     fun `a scanner switched off before start stays off`() = runTest {
         val receiver = receiver()
-        receiver.setBluetoothEnabled(false)
+        switches.value = switches.value.copy(bluetoothRemoteId = false)
 
         receiver.start()
         runCurrent()
@@ -131,6 +150,7 @@ class RemoteIdReceiverTest {
         scanners = RemoteIdScanners(bluetooth, wifiBeacon, wifiAware),
         store = DroneStore(clockMillis = { testScheduler.currentTime }),
         scope = CoroutineScope(StandardTestDispatcher(testScheduler)),
+        switches = switches,
     )
 
     private fun scanning() = listOf(bluetooth.collectors, wifiBeacon.collectors, wifiAware.collectors)

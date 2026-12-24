@@ -35,17 +35,19 @@ import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.unit.dp
 import org.opendroneid.android.BuildConfig
 import org.opendroneid.android.R
+import org.opendroneid.android.scan.ScanKind
+import org.opendroneid.android.scan.ScanSwitchState
 import org.opendroneid.android.ui.map.GoogleMapType
 
 /**
  * What the settings screen shows and changes.
  *
+ * @property scans which of the phone's scans are switched on.
  * @property csvLogText where the CSV log is being written, or why it isn't.
  */
 @Immutable
 data class SettingsState(
-    val isBluetoothScanOn: Boolean = true,
-    val isWifiAwareScanOn: Boolean = true,
+    val scans: ScanSwitchState = ScanSwitchState(),
     val isCsvLogOn: Boolean = false,
     val csvLogText: String = "",
     val googleMapType: GoogleMapType = GoogleMapType.HYBRID,
@@ -54,8 +56,7 @@ data class SettingsState(
 
 /** The user's changes on the settings screen. */
 interface SettingsActions {
-    fun setBluetoothScan(on: Boolean)
-    fun setWifiAwareScan(on: Boolean)
+    fun setScan(kind: ScanKind, on: Boolean)
     fun setCsvLog(on: Boolean)
     fun setGoogleMapType(type: GoogleMapType)
 }
@@ -68,8 +69,9 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions, modifier: Mod
     Scaffold(modifier = modifier, topBar = { TopAppBar(title = { Text(stringResource(R.string.settings)) }) }) { padding ->
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
             Heading(R.string.settings_scanning)
-            SwitchRow(R.string.scan_bluetooth, state.isBluetoothScanOn, actions::setBluetoothScan)
-            SwitchRow(R.string.scan_wifi_aware, state.isWifiAwareScanOn, actions::setWifiAwareScan)
+            ScanKind.entries.forEach { kind ->
+                SwitchRow(kind.label, state.scans.isOn(kind), { actions.setScan(kind, it) })
+            }
 
             Heading(R.string.settings_csv_log)
             SwitchRow(R.string.Log_enabled, state.isCsvLogOn, actions::setCsvLog, state.csvLogText)
@@ -147,6 +149,15 @@ private fun HelpRow(heading: Int, body: Int) {
         }
     }
 }
+
+private val ScanKind.label: Int
+    get() = when (this) {
+        ScanKind.BluetoothRemoteId -> R.string.scan_bluetooth
+        ScanKind.WifiRemoteId -> R.string.scan_wifi_beacon
+        ScanKind.WifiAwareRemoteId -> R.string.scan_wifi_aware
+        ScanKind.WifiDevices -> R.string.scan_wifi_devices
+        ScanKind.BluetoothDevices -> R.string.scan_bluetooth_devices
+    }
 
 private val GoogleMapType.label: Int
     get() = when (this) {

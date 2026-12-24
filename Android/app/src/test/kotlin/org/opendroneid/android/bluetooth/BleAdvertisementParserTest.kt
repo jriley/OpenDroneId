@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.opendroneid.android.protocol.bytes
 
 class BleAdvertisementParserTest {
     @Test
@@ -86,6 +87,31 @@ class BleAdvertisementParserTest {
     fun `an empty record and an odd-sized UUID list do not fail`() {
         assertTrue(parse().services.isEmpty())
         assertEquals(setOf(0x180D), parse(structure(0x03, 0x0D, 0x18, 0x99)).serviceUuids)
+    }
+
+    @Test
+    fun `it reads the UAS ID of a Remote ID Basic ID message`() {
+        val ad = parse(remoteIdStructure("SERIAL-ONE"))
+
+        assertEquals("SERIAL-ONE", ad.remoteIdUasId)
+        assertEquals(BleKind.Drone, BleClassifier().classify(ad).kind)
+    }
+
+    @Test
+    fun `a Remote ID broadcast without a Basic ID has no UAS ID, and neither has other service data`() {
+        val location = bytes { u8(0x0D); u8(1); bytes(org.opendroneid.android.protocol.locationMessage()) }.map { it.toInt() and 0xFF }.toIntArray()
+
+        assertNull(parse(serviceDataStructure(0xFFFA, *location)).remoteIdUasId)
+        assertNull(parse(serviceDataStructure(0xFE2C, 1, 2, 3)).remoteIdUasId)
+        assertNull(parse(serviceDataStructure(0xFFFA, 0x00)).remoteIdUasId)
+    }
+
+    @Test
+    fun `merging keeps the UAS ID once it has been heard`() {
+        val withId = advertisement(uasId = "ID-1")
+
+        assertEquals("ID-1", withId.mergedWith(advertisement()).remoteIdUasId)
+        assertEquals("ID-1", advertisement().mergedWith(withId).remoteIdUasId)
     }
 
     @Test

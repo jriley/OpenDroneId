@@ -55,6 +55,7 @@ import org.opendroneid.android.app.ScanViewModel
 import org.opendroneid.android.app.screen.ScreenViewModel
 import org.opendroneid.android.bluetooth.BluetoothViewModel
 import org.opendroneid.android.nearby.NearbyViewModel
+import org.opendroneid.android.scan.ScanKind
 import org.opendroneid.android.ui.bluetooth.BluetoothScreen
 import org.opendroneid.android.ui.drone.DetailScreenState
 import org.opendroneid.android.ui.drone.DroneDetailScreen
@@ -127,11 +128,11 @@ fun OpenDroneIdApp(scan: ScanViewModel, screens: ScreenViewModel, nearby: Nearby
                     }
                     entry<Destination.Wifi>(metadata = ScreenTransitions.tab(Destination.topLevel.indexOf(Destination.Wifi))) {
                         val state by nearby.screen.collectAsStateWithLifecycle()
-                        Opaque { NearbyDevicesScreen(state, aboveBar) }
+                        Opaque { NearbyDevicesScreen(state, onTurnScanOn = nearby::turnScanOn, modifier = aboveBar) }
                     }
                     entry<Destination.Bluetooth>(metadata = ScreenTransitions.tab(Destination.topLevel.indexOf(Destination.Bluetooth))) {
                         val state by bluetooth.screen.collectAsStateWithLifecycle()
-                        Opaque { BluetoothScreen(state, aboveBar) }
+                        Opaque { BluetoothScreen(state, onTurnScanOn = bluetooth::turnScanOn, modifier = aboveBar) }
                     }
                     entry<Destination.Settings>(metadata = ScreenTransitions.tab(Destination.topLevel.indexOf(Destination.Settings))) {
                         val settings by screens.settings.collectAsStateWithLifecycle()
@@ -231,9 +232,7 @@ private fun mapScreenActions(scan: ScanViewModel, screens: ScreenViewModel, onOp
 private fun settingsActions(scan: ScanViewModel, screens: ScreenViewModel): SettingsActions =
     remember(scan, screens) {
         object : SettingsActions {
-            override fun setBluetoothScan(on: Boolean) = scan.setBluetoothEnabled(on)
-
-            override fun setWifiAwareScan(on: Boolean) = scan.setWifiAwareEnabled(on)
+            override fun setScan(kind: ScanKind, on: Boolean) = scan.setScan(kind, on)
 
             override fun setCsvLog(on: Boolean) = scan.setCsvLogEnabled(on)
 

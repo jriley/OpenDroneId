@@ -1,6 +1,7 @@
 package org.opendroneid.android.ui.bluetooth
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,7 +13,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
@@ -23,24 +28,31 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.opendroneid.android.R
+import org.opendroneid.android.ui.ScanningOffMessage
 import org.opendroneid.android.ui.theme.MinTouchTarget
 
 /** The Bluetooth devices around the phone: the counts by kind, then one row per device, or why there are none to show. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BluetoothScreen(state: BluetoothScreenState, modifier: Modifier = Modifier) {
+fun BluetoothScreen(state: BluetoothScreenState, onTurnScanOn: () -> Unit, modifier: Modifier = Modifier) {
     Scaffold(modifier = modifier, topBar = { TopAppBar(title = { Text(stringResource(R.string.nav_bluetooth)) }) }) { padding ->
         when (state) {
             BluetoothScreenState.Searching -> Message(R.string.ble_searching, Modifier.padding(padding))
+            BluetoothScreenState.ScanningOff -> ScanningOffMessage(R.string.ble_scanning_off, onTurnScanOn, Modifier.padding(padding))
             BluetoothScreenState.NeedsPermission -> Message(R.string.ble_needs_permission, Modifier.padding(padding))
             BluetoothScreenState.BluetoothOff -> Message(R.string.ble_bluetooth_off, Modifier.padding(padding))
             BluetoothScreenState.Unsupported -> Message(R.string.ble_unsupported, Modifier.padding(padding))
@@ -53,6 +65,7 @@ fun BluetoothScreen(state: BluetoothScreenState, modifier: Modifier = Modifier) 
 @Composable
 private fun DeviceList(state: BluetoothScreenState.Showing, modifier: Modifier) {
     val listState = rememberLazyListState()
+    var isUnknownOpen by rememberSaveable { mutableStateOf(false) }
     SideEffect { if (listState.isScrollInProgress.not() && listState.isAtTop) listState.requestScrollToItem(0) }
     LaunchedEffect(state.leadingDroneId) { if (state.leadingDroneId.isNotEmpty()) listState.animateScrollToItem(0) }
     LazyColumn(modifier, listState) {
@@ -64,10 +77,25 @@ private fun DeviceList(state: BluetoothScreenState.Showing, modifier: Modifier) 
             )
         }
         items(state.rows, key = BluetoothRowState::id) { row -> BluetoothRow(row) }
+        if (state.unknownRows.isNotEmpty()) {
+            item(key = UNKNOWN_GROUP_KEY) { UnknownGroupRow(state.unknownTitle, isUnknownOpen) { isUnknownOpen = isUnknownOpen.not() } }
+            if (isUnknownOpen) items(state.unknownRows, key = BluetoothRowState::id) { row -> BluetoothRow(row) }
+        }
     }
 }
 
 private const val SUMMARY_KEY = "summary"
+private const val UNKNOWN_GROUP_KEY = "unknown-group"
+
+/** The devices of unknown kind in one row: tap to open or close the list. Whether it is open survives a rotation. */
+@Composable
+private fun UnknownGroupRow(title: String, isOpen: Boolean, onToggle: () -> Unit) {
+    ListItem(
+        modifier = Modifier.heightIn(min = MinTouchTarget).clickable(role = Role.Button, onClick = onToggle),
+        headlineContent = { Text(title) },
+        trailingContent = { Icon(if (isOpen) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, contentDescription = null) },
+    )
+}
 
 private val LazyListState.isAtTop: Boolean
     get() = firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0

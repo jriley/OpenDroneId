@@ -21,13 +21,14 @@ class BluetoothPresenter(private val strings: ScreenText) {
     }
 
     private fun showing(devices: List<BleDevice>): BluetoothScreenState.Showing {
-        val rows = devices
-            .sortedWith(compareByDescending<BleDevice> { it.classification.kind == BleKind.Drone }.thenByDescending { it.rssiDbm }.thenBy { it.id })
-            .map(::row)
+        val (unknown, recognised) = devices.partition { it.classification.kind == BleKind.Unknown }
+        val rows = recognised.sortedWith(ORDER).map(::row)
         return BluetoothScreenState.Showing(
             summary = summary(devices),
             rows = rows,
-            leadingDroneId = rows.first().takeIf { it.isDrone }?.id.orEmpty(),
+            unknownTitle = unknown.takeIf { it.isNotEmpty() }?.let { strings.plural(R.plurals.ble_count_unknown, it.size, it.size) }.orEmpty(),
+            unknownRows = unknown.sortedWith(ORDER).map(::row),
+            leadingDroneId = rows.firstOrNull()?.takeIf { it.isDrone }?.id.orEmpty(),
         )
     }
 
@@ -40,11 +41,11 @@ class BluetoothPresenter(private val strings: ScreenText) {
     private fun row(device: BleDevice): BluetoothRowState {
         val classification = device.classification
         val kindLabel = strings.get(kindLabel(classification.kind))
-        val title = device.name ?: classification.model?.let { strings.get(modelLabel(it)) } ?: kindLabel
+        val title = device.uasId ?: device.name ?: classification.model?.let { strings.get(modelLabel(it)) } ?: kindLabel
         return BluetoothRowState(
             id = device.id,
             title = title,
-            kindLine = listOfNotNull(kindLabel.takeIf { it != title }, classification.maker).joinToString(SEPARATOR),
+            kindLine = listOfNotNull(kindLabel.takeIf { it != title }, maker(classification)).joinToString(SEPARATOR),
             address = address(device),
             signal = signal(device),
             note = strings.get(R.string.ble_note_remote_id).takeIf { classification.kind == BleKind.Drone }.orEmpty(),
@@ -52,6 +53,10 @@ class BluetoothPresenter(private val strings: ScreenText) {
             isTracker = classification.kind == BleKind.Tracker,
         )
     }
+
+    /** The maker when the company ID is in the table, else the ID itself so it can be looked up. */
+    private fun maker(classification: BleClassification): String? =
+        classification.maker ?: classification.companyId?.let { strings.get(R.string.ble_company_id, it) }
 
     private fun address(device: BleDevice): String =
         device.address.uppercase().let { address ->
@@ -115,5 +120,14 @@ class BluetoothPresenter(private val strings: ScreenText) {
 
     private companion object {
         const val SEPARATOR = " · "
+
+        /** Drones first, then trackers, then the rest, the strongest signal first in each. */
+        val ORDER = compareBy<BleDevice> { rank(it.classification.kind) }.thenByDescending { it.rssiDbm }.thenBy { it.id }
+
+        private fun rank(kind: BleKind): Int = when (kind) {
+            BleKind.Drone -> 0
+            BleKind.Tracker -> 1
+            else -> 2
+        }
     }
 }

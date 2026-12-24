@@ -54,9 +54,14 @@ data class BleClassification(
  * 5. Other services: Fast Pair, Exposure Notification, HID, Heart Rate, Eddystone.
  * 6. The appearance's category.
  *
+ * Remote ID's Basic ID is read when the advertisement is parsed, not here.
+ *
  * The maker comes from the company ID, or from a service only that maker uses. A device matching
  * no rule is [BleKind.Unknown], with a maker when there is one. The Battery service (0x180F) is not
  * a rule: nearly every accessory has it, so it says nothing about the kind.
+ *
+ * Company IDs are from the Bluetooth SIG's assigned numbers, only those I am sure of. Left out for now: Tile,
+ * Suunto, Meta Platforms Technologies (0x058E), Qualcomm Technologies Inc. (0x00D7), MediaTek, Sonos.
  *
  * TODO: Fitbit (company ID and services not verified), AirPods model IDs, Apple Magic Switch (0x0B),
  * Nearby Action (0x0F) and tethering (0x0D, 0x0E) types.
@@ -138,6 +143,22 @@ class BleClassifier {
             SAMSUNG to "Samsung",
             GOOGLE to "Google",
             GARMIN to "Garmin",
+            0x0002 to "Intel",
+            0x000A to "Qualcomm",
+            0x000D to "Texas Instruments",
+            0x000F to "Broadcom",
+            0x0057 to "Harman (JBL)",
+            0x0059 to "Nordic Semiconductor",
+            0x005D to "Realtek",
+            0x006B to "Polar",
+            0x009E to "Bose",
+            0x00C4 to "LG",
+            0x012D to "Sony",
+            0x0171 to "Amazon",
+            0x01AB to "Meta",
+            0x01DA to "Logitech",
+            0x027D to "Huawei",
+            0x038F to "Xiaomi",
         )
 
         private val SERVICE_MAKERS = mapOf(0xFEED to "Tile", 0xFEEC to "Tile", 0xFD5A to "Samsung")

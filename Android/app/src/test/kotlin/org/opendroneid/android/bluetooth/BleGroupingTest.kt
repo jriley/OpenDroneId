@@ -120,6 +120,33 @@ class BleGroupingTest {
     }
 
     @Test
+    fun `addresses broadcasting the same UAS ID are one drone even when heard together at the same signal`() {
+        val a = advertisement(address = "legacy", serviceData = mapOf(0xFFFA to byteArrayOf(0x0D)), uasId = "DRONE-1")
+        val b = advertisement(address = "long-range", serviceData = mapOf(0xFFFA to byteArrayOf(0x0D)), uasId = "DRONE-1")
+
+        val chains = group(listOf(record(1, 0, 100_000, ad = a), record(2, 5_000, 100_000, ad = b)), now = 100_000)
+
+        assertEquals(listOf(listOf(1, 2)), serials(chains))
+    }
+
+    @Test
+    fun `different UAS IDs are different drones`() {
+        val a = advertisement(address = "a", uasId = "DRONE-1")
+        val b = advertisement(address = "b", uasId = "DRONE-2")
+
+        assertEquals(2, group(listOf(record(1, 0, 100_000, ad = a), record(2, 0, 100_000, ad = b)), now = 100_000).size)
+    }
+
+    @Test
+    fun `a drone address that has not sent its ID yet is still chained as before`() {
+        val withoutId = advertisement(serviceData = mapOf(0xFFFA to byteArrayOf(0x0D)))
+
+        val chains = group(listOf(record(1, 0, 10_000, ad = withoutId), record(2, 20_000, 80_000, ad = withoutId)))
+
+        assertEquals(listOf(listOf(1, 2)), serials(chains))
+    }
+
+    @Test
     fun `a chain of three rotations is one device`() {
         val chains = group(listOf(record(3, 220_000, 300_000), record(1, 0, 100_000), record(2, 110_000, 210_000)))
 

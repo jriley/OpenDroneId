@@ -86,6 +86,14 @@ class BleClassifierTest {
     }
 
     @Test
+    fun `listed companies name the maker`() {
+        mapOf(
+            0x0002 to "Intel", 0x000A to "Qualcomm", 0x0059 to "Nordic Semiconductor", 0x009E to "Bose", 0x00C4 to "LG", 0x012D to "Sony",
+            0x0171 to "Amazon", 0x01AB to "Meta", 0x01DA to "Logitech", 0x027D to "Huawei", 0x038F to "Xiaomi", 0x0057 to "Harman (JBL)", 0x006B to "Polar",
+        ).forEach { (id, maker) -> assertEquals(maker, classify(advertisement(manufacturerData = mapOf(id to byteArrayOf(1)))).maker) }
+    }
+
+    @Test
     fun `an unlisted company has no maker`() {
         val result = classify(advertisement(manufacturerData = mapOf(0x1234 to byteArrayOf(1))))
 

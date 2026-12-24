@@ -61,10 +61,21 @@ object BleGrouping {
     const val MAX_OVERLAP_MILLIS = 1_500L
     const val MAX_RSSI_DIFFERENCE_DB = 12
 
-    /** The chains of [records] as of [nowMillis], each ordered by when its addresses were first heard. */
+    private val FIRST_HEARD = compareBy<BleRecord>({ it.firstSeenMillis }, { it.serial })
+
+    /**
+     * The devices of [records] as of [nowMillis], each a list of addresses ordered by when they were first heard.
+     * Addresses that broadcast the same Remote ID UAS ID are one drone, however many addresses it uses at
+     * once (a phone or drone can advertise several sets), and whatever the signal; the rest are chained.
+     */
     fun group(records: List<BleRecord>, nowMillis: Long): List<List<BleRecord>> {
+        val (identified, anonymous) = records.partition { it.advertisement.remoteIdUasId != null }
+        return identified.groupBy { it.advertisement.remoteIdUasId }.values.map { it.sortedWith(FIRST_HEARD) } + chain(anonymous, nowMillis)
+    }
+
+    private fun chain(records: List<BleRecord>, nowMillis: Long): List<List<BleRecord>> {
         val chains = ArrayList<MutableList<BleRecord>>()
-        records.sortedWith(compareBy({ it.firstSeenMillis }, { it.serial })).forEach { record ->
+        records.sortedWith(FIRST_HEARD).forEach { record ->
             chains.filter { follows(it.last(), record, nowMillis) }
                 .minByOrNull { record.firstSeenMillis - it.last().lastSeenMillis }
                 ?.add(record)

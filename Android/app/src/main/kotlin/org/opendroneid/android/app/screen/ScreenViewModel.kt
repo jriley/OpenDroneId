@@ -15,6 +15,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -29,6 +30,7 @@ import org.opendroneid.android.app.OpenDroneIdApplication
 import org.opendroneid.android.log.CsvLogState
 import org.opendroneid.android.protocol.LatLon
 import org.opendroneid.android.scan.RemoteIdReceiver
+import org.opendroneid.android.scan.ScanSwitchState
 import org.opendroneid.android.store.Drone
 import org.opendroneid.android.ui.drone.DetailScreenState
 import org.opendroneid.android.ui.map.GoogleMapType
@@ -50,6 +52,7 @@ class ScreenViewModel(
     private val presenter: DronePresenter,
     private val phoneSupport: () -> PhoneSupport,
     private val savedState: SavedStateHandle,
+    private val scanSwitches: StateFlow<ScanSwitchState> = MutableStateFlow(ScanSwitchState()),
     private val clock: () -> DroneText.ReceiveClock = ::systemClock,
     private val backgroundDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
@@ -93,12 +96,11 @@ class ScreenViewModel(
 
     /** The settings screen. */
     val settings: StateFlow<SettingsState> = combine(
-        receiver.bluetoothEnabled,
-        receiver.wifiAwareEnabled,
+        scanSwitches,
         receiver.csvLog,
         googleMapType,
-    ) { bluetooth, wifiAware, csvLog, mapType ->
-        SettingsState(bluetooth, wifiAware, csvLog != CsvLogState.Off, presenter.csvLog(csvLog), mapType, support)
+    ) { scans, csvLog, mapType ->
+        SettingsState(scans, csvLog != CsvLogState.Off, presenter.csvLog(csvLog), mapType, support)
     }
         .flowOn(backgroundDispatcher)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_MILLIS), SettingsState())
@@ -138,6 +140,7 @@ class ScreenViewModel(
                     presenter = DronePresenter(ResourcesScreenText(application.resources)),
                     phoneSupport = { PhoneSupport.of(application) },
                     savedState = createSavedStateHandle(),
+                    scanSwitches = application.scanSwitches.state,
                 )
             }
         }

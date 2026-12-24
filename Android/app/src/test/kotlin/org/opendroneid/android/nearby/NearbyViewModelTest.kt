@@ -7,7 +7,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -21,6 +20,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.opendroneid.android.app.screen.FakeScreenText
+import org.opendroneid.android.scan.FakeScanSwitchPreference
+import org.opendroneid.android.scan.ScanKind
+import org.opendroneid.android.scan.ScanSwitches
 import org.opendroneid.android.scan.WifiAvailability
 import org.opendroneid.android.ui.nearby.NearbyScreenState
 
@@ -29,6 +31,7 @@ class NearbyViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val observations = MutableSharedFlow<List<WifiNetwork>>(extraBufferCapacity = 8)
     private val availability = MutableStateFlow(WifiAvailability.Ready)
+    private val switches = ScanSwitches(FakeScanSwitchPreference()).also { it.setForeground(true) }
 
     @Before
     fun setUp() {
@@ -42,7 +45,6 @@ class NearbyViewModelTest {
 
     @Test
     fun `it starts searching, shows what the scan finds, and forgets it after the maximum age`() = viewModelTest { viewModel ->
-        backgroundScope.launch { viewModel.screen.collect {} }
         runCurrent()
         assertEquals(NearbyScreenState.Searching, viewModel.screen.value)
 
@@ -59,7 +61,6 @@ class NearbyViewModelTest {
 
     @Test
     fun `it names the reason when Wi-Fi can't be heard`() = viewModelTest { viewModel ->
-        backgroundScope.launch { viewModel.screen.collect {} }
         runCurrent()
 
         availability.value = WifiAvailability.WifiOff
@@ -69,6 +70,41 @@ class NearbyViewModelTest {
         availability.value = WifiAvailability.NeedsLocationPermission
         runCurrent()
         assertEquals(NearbyScreenState.NeedsLocationPermission, viewModel.screen.value)
+    }
+
+    @Test
+    fun `the scan stops when its switch goes off and starts again when it goes on`() = viewModelTest {
+        runCurrent()
+        assertEquals(1, observations.subscriptionCount.value)
+
+        switches.set(ScanKind.WifiDevices, false)
+        runCurrent()
+        assertEquals(0, observations.subscriptionCount.value)
+
+        switches.set(ScanKind.WifiDevices, true)
+        runCurrent()
+        assertEquals(1, observations.subscriptionCount.value)
+    }
+
+    @Test
+    fun `a scan that is off says so, and the button turns it on`() = viewModelTest { viewModel ->
+        switches.set(ScanKind.WifiDevices, false)
+        runCurrent()
+        assertEquals(NearbyScreenState.ScanningOff, viewModel.screen.value)
+
+        viewModel.turnScanOn()
+        runCurrent()
+        assertEquals(NearbyScreenState.Searching, viewModel.screen.value)
+    }
+
+    @Test
+    fun `the list keeps filling while no screen is looking`() = viewModelTest { viewModel ->
+        runCurrent()
+
+        observations.tryEmit(listOf(toyDrone))
+        runCurrent()
+
+        assertEquals(1, (viewModel.screen.value as NearbyScreenState.Showing).rows.size)
     }
 
     private fun viewModelTest(block: suspend TestScope.(NearbyViewModel) -> Unit) = runTest(dispatcher) {
@@ -81,6 +117,7 @@ class NearbyViewModelTest {
             source = source,
             store = NearbyDeviceStore(clockMillis = { testScheduler.currentTime }),
             presenter = NearbyPresenter(FakeScreenText()),
+            switches = switches,
             backgroundDispatcher = dispatcher,
         )
         try {

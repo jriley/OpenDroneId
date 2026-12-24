@@ -1,5 +1,9 @@
 package org.opendroneid.android.bluetooth
 
+import org.opendroneid.android.protocol.BasicId
+import org.opendroneid.android.protocol.IdType
+import org.opendroneid.android.protocol.OdidFrames
+
 /**
  * One Bluetooth LE advertisement, read into what the inventory uses, free of Android types.
  *
@@ -12,6 +16,8 @@ package org.opendroneid.android.bluetooth
  * @property manufacturerData the manufacturer-specific data by company ID, without the ID.
  * @property serviceUuids the 16-bit service UUIDs listed.
  * @property serviceData the data of 16-bit service UUIDs, by UUID.
+ * @property remoteIdUasId the UAS ID of the Remote ID Basic ID message this carried, when it did.
+ *   The drone's own broadcast ID: kept in memory for grouping and shown, never logged.
  */
 class BleAdvertisement(
     val address: String,
@@ -23,6 +29,7 @@ class BleAdvertisement(
     val manufacturerData: Map<Int, ByteArray> = emptyMap(),
     val serviceUuids: Set<Int> = emptySet(),
     val serviceData: Map<Int, ByteArray> = emptyMap(),
+    val remoteIdUasId: String? = null,
 ) {
     /** Every 16-bit service UUID the advertisement mentions, listed or carrying data. */
     val services: Set<Int> get() = serviceUuids + serviceData.keys
@@ -41,6 +48,7 @@ class BleAdvertisement(
         manufacturerData = manufacturerData + later.manufacturerData,
         serviceUuids = serviceUuids + later.serviceUuids,
         serviceData = serviceData + later.serviceData,
+        remoteIdUasId = later.remoteIdUasId ?: remoteIdUasId,
     )
 }
 
@@ -64,6 +72,7 @@ object BleAdvertisementParser {
     fun parse(address: String, rssiDbm: Int, isConnectable: Boolean, record: ByteArray): BleAdvertisement {
         val structures = structures(record).toList()
         fun dataOf(type: Int) = structures.filter { it.type == type }.map { it.data }
+        val serviceData = dataOf(SERVICE_DATA_16).filter { it.size >= UUID_SIZE }.associate { littleEndian(it, 0) to it.copyOfRange(UUID_SIZE, it.size) }
         return BleAdvertisement(
             address = address,
             rssiDbm = rssiDbm,
@@ -73,7 +82,8 @@ object BleAdvertisementParser {
             txPowerDbm = dataOf(TX_POWER).firstOrNull()?.takeIf { it.isNotEmpty() }?.let { it[0].toInt() },
             manufacturerData = dataOf(MANUFACTURER).filter { it.size >= UUID_SIZE }.associate { littleEndian(it, 0) to it.copyOfRange(UUID_SIZE, it.size) },
             serviceUuids = (dataOf(SHORTENED_UUIDS_16) + dataOf(COMPLETE_UUIDS_16)).flatMap(::uuids).toSet(),
-            serviceData = dataOf(SERVICE_DATA_16).filter { it.size >= UUID_SIZE }.associate { littleEndian(it, 0) to it.copyOfRange(UUID_SIZE, it.size) },
+            serviceData = serviceData,
+            remoteIdUasId = serviceData[OdidFrames.SERVICE_UUID_16]?.let(::uasId),
         )
     }
 
@@ -86,6 +96,13 @@ object BleAdvertisementParser {
             start += length + 1
         }
     }
+
+    /** The ID of the first Basic ID message of a Remote ID broadcast, read by the Remote ID decoder; null for ID type None. */
+    private fun uasId(serviceData: ByteArray): String? =
+        OdidFrames.fromBleServiceData(serviceData)?.messages
+            ?.filterIsInstance<BasicId>()
+            ?.firstOrNull { it.idType != IdType.NONE }
+            ?.let { it.uasId ?: it.uasIdHex }
 
     private fun name(data: ByteArray): String? = data.toString(Charsets.UTF_8).trim { it.isWhitespace() || it == '\u0000' }.ifEmpty { null }
 

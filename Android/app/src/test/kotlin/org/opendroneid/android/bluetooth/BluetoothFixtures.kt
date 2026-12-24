@@ -1,5 +1,8 @@
 package org.opendroneid.android.bluetooth
 
+import org.opendroneid.android.protocol.basicIdMessage
+import org.opendroneid.android.protocol.bytes
+
 /** One AD structure: length, type, data. */
 fun structure(type: Int, vararg data: Int): ByteArray = byteArrayOf((data.size + 1).toByte(), type.toByte()) + data.map { it.toByte() }.toByteArray()
 
@@ -22,7 +25,17 @@ fun advertisement(
     serviceData: Map<Int, ByteArray> = emptyMap(),
     appearance: Int? = null,
     isConnectable: Boolean = false,
-) = BleAdvertisement(address, rssi, isConnectable, name, appearance, null, manufacturerData, serviceUuids, serviceData)
+    uasId: String? = null,
+    companyId: Int? = null,
+) = BleAdvertisement(
+    address, rssi, isConnectable, name, appearance, null,
+    manufacturerData + listOfNotNull(companyId?.let { it to byteArrayOf(1) }),
+    serviceUuids, serviceData, uasId,
+)
+
+/** Remote ID service data (0xFFFA) carrying one Basic ID message, as a legacy advertisement sends it. */
+fun remoteIdStructure(serial: String): ByteArray =
+    bytes { u8(0x0D); u8(1); bytes(basicIdMessage(serial)) }.let { data -> serviceDataStructure(0xFFFA, *data.map { it.toInt() and 0xFF }.toIntArray()) }
 
 /** Apple's manufacturer data holding one Continuity message of [type]. */
 fun appleMessage(type: Int, length: Int = 2): Map<Int, ByteArray> =

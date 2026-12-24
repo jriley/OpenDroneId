@@ -19,8 +19,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -40,27 +42,20 @@ private val logger = KotlinLogging.logger {}
  *
  * Call [start] when the screen is visible and [stop] when it isn't. The application holds one for
  * the whole process, so the scanning and the screens share it.
- * Bluetooth and Wi-Fi Aware scanning can each be switched off on their own while it runs.
+ * Each of the three scans can be switched off on its own through [switches] while it runs.
  */
 class RemoteIdReceiver(
     private val scanners: RemoteIdScanners,
     private val store: DroneStore = DroneStore(),
     /** Must run one coroutine at a time: [DroneStore] isn't thread-safe. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1)),
+    /** Which scans run: each of the three Remote ID scans runs while it is on, once [start]ed. */
+    private val switches: StateFlow<ScanSwitchState> = MutableStateFlow(ScanSwitchState()),
 ) {
     private var scanning: Job? = null
 
     /** Sightings per transport since the last summary line. */
     private val heard = IntArray(Transport.entries.size)
-
-    private val _bluetoothEnabled = MutableStateFlow(true)
-    private val _wifiAwareEnabled = MutableStateFlow(true)
-
-    /** Whether the Bluetooth scans (and the diagnostic scan) run; on by default. */
-    val bluetoothEnabled: StateFlow<Boolean> = _bluetoothEnabled.asStateFlow()
-
-    /** Whether the Wi-Fi Aware subscription runs; on by default. */
-    val wifiAwareEnabled: StateFlow<Boolean> = _wifiAwareEnabled.asStateFlow()
 
     /** Every drone in range. */
     val drones: StateFlow<List<Drone>> = store.state
@@ -84,25 +79,15 @@ class RemoteIdReceiver(
         _csvLog.value = state
     }
 
-    fun setBluetoothEnabled(enabled: Boolean) {
-        logger.info { "RemoteIdReceiver.setBluetoothEnabled: enabled:$enabled" }
-        _bluetoothEnabled.value = enabled
-    }
-
-    fun setWifiAwareEnabled(enabled: Boolean) {
-        logger.info { "RemoteIdReceiver.setWifiAwareEnabled: enabled:$enabled" }
-        _wifiAwareEnabled.value = enabled
-    }
-
     /** Starts scanning. Each scanner checks its own permissions and radio, and logs when it can't run. */
     fun start() {
         if (scanning?.isActive != true) {
             scanning = scope.launch {
                 launch {
                     merge(
-                        _bluetoothEnabled.whileOn { scanners.bluetooth.sightings() },
-                        scanners.wifiBeacon.sightings(),
-                        _wifiAwareEnabled.whileOn { scanners.wifiAware.sightings() },
+                        whileOn(ScanKind.BluetoothRemoteId) { scanners.bluetooth.sightings() },
+                        whileOn(ScanKind.WifiRemoteId) { scanners.wifiBeacon.sightings() },
+                        whileOn(ScanKind.WifiAwareRemoteId) { scanners.wifiAware.sightings() },
                     ).collect(::onSighting)
                 }
                 launch {
@@ -111,7 +96,7 @@ class RemoteIdReceiver(
                         store.expire()
                     }
                 }
-                scanners.diagnostic?.let { scan -> launch { _bluetoothEnabled.collectLatest { on -> if (on) scan.run() } } }
+                scanners.diagnostic?.let { scan -> launch { isOn(ScanKind.BluetoothRemoteId).collectLatest { on -> if (on) scan.run() } } }
                 launch {
                     while (isActive) {
                         delay(SUMMARY_MILLIS)
@@ -144,10 +129,12 @@ class RemoteIdReceiver(
         csvWriter?.log(sighting, drone?.distanceM)
     }
 
-    /** [sightings] while this is true; switching it off cancels the scan underneath. */
+    private fun isOn(kind: ScanKind): Flow<Boolean> = switches.map { it.isOn(kind) }.distinctUntilChanged()
+
+    /** [sightings] while the [kind] switch is on; switching it off cancels the scan underneath. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private fun StateFlow<Boolean>.whileOn(sightings: () -> Flow<Sighting>): Flow<Sighting> =
-        flatMapLatest { on -> if (on) sightings() else emptyFlow() }
+    private fun whileOn(kind: ScanKind, sightings: () -> Flow<Sighting>): Flow<Sighting> =
+        isOn(kind).flatMapLatest { on -> if (on) sightings() else emptyFlow() }
 
     /** One line per period, so a quiet log still shows that scanning runs and hears nothing. */
     private fun logSummary() {

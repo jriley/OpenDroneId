@@ -14,15 +14,17 @@ class BluetoothPresenterTest {
 
     private fun device(
         id: String,
-        kind: BleKind = BleKind.Unknown,
+        kind: BleKind = BleKind.Phone,
         model: BleModel? = null,
         maker: String? = null,
         name: String? = null,
+        uasId: String? = null,
+        companyId: Int? = null,
         rssi: Int = -60,
         address: String = "aa:bb:cc:dd:ee:ff",
         addressCount: Int = 1,
         isConnectable: Boolean = false,
-    ) = BleDevice(id, BleClassification(kind, model, maker, null, null), name, rssi, null, isConnectable, address, addressCount, 0)
+    ) = BleDevice(id, BleClassification(kind, model, maker, companyId, null), name, uasId, rssi, null, isConnectable, address, addressCount, 0)
 
     private fun showing(vararg devices: BleDevice) = presenter.screen(BluetoothAvailability.Ready, devices.toList()) as BluetoothScreenState.Showing
 
@@ -77,6 +79,59 @@ class BluetoothPresenterTest {
     }
 
     @Test
+    fun `order is drones, trackers, recognised devices, then unknown ones in their own group`() {
+        val showing = showing(
+            device("unknown-strong", BleKind.Unknown, rssi = -20),
+            device("phone-weak", BleKind.Phone, rssi = -85),
+            device("tag", BleKind.Tracker, rssi = -90),
+            device("unknown-weak", BleKind.Unknown, rssi = -80),
+            device("drone", BleKind.Drone, BleModel.RemoteId, rssi = -95),
+            device("phone-strong", BleKind.Phone, rssi = -30),
+        )
+
+        assertEquals(listOf("drone", "tag", "phone-strong", "phone-weak"), showing.rows.map { it.id })
+        assertEquals(listOf("unknown-strong", "unknown-weak"), showing.unknownRows.map { it.id })
+        assertEquals("${R.plurals.ble_count_unknown}|2|2", showing.unknownTitle)
+        assertEquals("drone", showing.leadingDroneId)
+    }
+
+    @Test
+    fun `without unknown devices there is no group, and with only unknown ones there are no other rows`() {
+        assertEquals("", showing(device("phone")).unknownTitle)
+        assertTrue(showing(device("phone")).unknownRows.isEmpty())
+
+        val onlyUnknown = showing(device("u", BleKind.Unknown))
+        assertTrue(onlyUnknown.rows.isEmpty())
+        assertEquals(listOf("u"), onlyUnknown.unknownRows.map { it.id })
+        assertEquals("", onlyUnknown.leadingDroneId)
+    }
+
+    @Test
+    fun `the summary still counts the unknown devices`() {
+        assertEquals("${R.plurals.ble_count_unknown}|1|1", showing(device("u", BleKind.Unknown)).summary)
+    }
+
+    @Test
+    fun `a drone's title is its UAS ID, ahead of any name`() {
+        val rows = showing(device("d", BleKind.Drone, BleModel.RemoteId, uasId = "DRONE-1", name = "other")).rows
+
+        assertEquals("DRONE-1", rows.single().title)
+    }
+
+    @Test
+    fun `an unknown device shows its maker when the company is listed, else the company ID to look up`() {
+        val rows = showing(
+            device("listed", BleKind.Unknown, maker = "Sony", companyId = 0x012D, rssi = -10),
+            device("unlisted", BleKind.Unknown, companyId = 0x1234, rssi = -20),
+            device("none", BleKind.Unknown, rssi = -30),
+        ).unknownRows.associateBy { it.id }
+
+        assertEquals("Sony", rows.getValue("listed").kindLine)
+        assertEquals("${R.string.ble_company_id}|${0x1234}", rows.getValue("unlisted").kindLine)
+        assertEquals("", rows.getValue("none").kindLine)
+    }
+
+    @Test
     fun `the title is the name, else what it probably is, else its kind`() {
         val rows = showing(
             device("named", BleKind.Earbuds, BleModel.AirPodsOrBeats, name = "Pods", rssi = -10),
@@ -96,7 +151,7 @@ class BluetoothPresenterTest {
             device("kind", BleKind.Phone, maker = "Apple", rssi = -20),
             device("bare", BleKind.Phone, rssi = -30),
             device("none", BleKind.Unknown, rssi = -40),
-        ).rows.associateBy { it.id }
+        ).let { it.rows + it.unknownRows }.associateBy { it.id }
 
         assertEquals("${R.string.ble_kind_earbuds} · Apple", rows.getValue("named").kindLine)
         assertEquals("Apple", rows.getValue("kind").kindLine)

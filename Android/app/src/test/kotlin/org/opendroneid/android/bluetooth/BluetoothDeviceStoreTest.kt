@@ -38,6 +38,21 @@ class BluetoothDeviceStoreTest {
     }
 
     @Test
+    fun `an unavailable signal keeps the signal heard before`() {
+        store.onObservations(listOf(phone("A", rssi = -69)))
+        repeat(5) { store.onObservations(listOf(phone("A", rssi = 127))) }
+
+        assertEquals(-69, store.devices.single().rssiDbm)
+    }
+
+    @Test
+    fun `a device first heard with an unavailable signal counts as the weakest`() {
+        store.onObservations(listOf(phone("A", rssi = 127)))
+
+        assertEquals(-127, store.devices.single().rssiDbm)
+    }
+
+    @Test
     fun `two devices heard together stay two`() {
         store.onObservations(listOf(phone("A"), phone("B")))
 
@@ -93,6 +108,21 @@ class BluetoothDeviceStoreTest {
         val device = store.devices.single()
         assertEquals(1, device.addressCount)
         assertEquals("B", device.address)
+    }
+
+    @Test
+    fun `one drone on two advertising sets is one device with its UAS ID`() {
+        store.onObservations(
+            listOf(
+                advertisement(address = "legacy", rssi = -27, serviceData = mapOf(0xFFFA to byteArrayOf(0x0D)), uasId = "DRONE-1"),
+                advertisement(address = "coded", rssi = -27, serviceData = mapOf(0xFFFA to byteArrayOf(0x0D)), uasId = "DRONE-1"),
+            ),
+        )
+
+        val device = store.devices.single()
+        assertEquals("DRONE-1", device.uasId)
+        assertEquals(2, device.addressCount)
+        assertEquals(BleKind.Drone, device.classification.kind)
     }
 
     @Test

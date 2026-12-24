@@ -28,6 +28,9 @@ sealed interface NearbyScreenState {
     /** Nothing heard yet, or nothing around. */
     data object Searching : NearbyScreenState
 
+    /** The user switched the Wi-Fi devices scan off in Settings. */
+    data object ScanningOff : NearbyScreenState
+
     data object NeedsLocationPermission : NearbyScreenState
 
     data object WifiOff : NearbyScreenState

@@ -8,11 +8,15 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -22,23 +26,26 @@ import kotlinx.coroutines.flow.stateIn
 import org.opendroneid.android.app.OpenDroneIdApplication
 import org.opendroneid.android.app.screen.ResourcesScreenText
 import org.opendroneid.android.scan.BluetoothAvailability
+import org.opendroneid.android.scan.ScanKind
+import org.opendroneid.android.scan.ScanSwitches
 import org.opendroneid.android.ui.bluetooth.BluetoothScreenState
 
 /**
- * The Bluetooth screen's state. The Bluetooth LE scan runs while [screen] has a collector (the
- * screen showing, with a few seconds of grace for a rotation). The devices are built on
- * [backgroundDispatcher]: the store is used from that one collector only.
+ * The Bluetooth screen's state. The Bluetooth LE scan runs from the start of the view model while the
+ * "Bluetooth devices" switch is on and the app shows, whichever tab is open, so the list is current when
+ * the tab is opened. The devices are built on [backgroundDispatcher]: the store is used from that one collector only.
  */
 class BluetoothViewModel(
     private val source: BluetoothObservationSource,
     private val store: BluetoothDeviceStore,
     private val presenter: BluetoothPresenter,
+    private val switches: ScanSwitches,
     private val backgroundDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val expireCheckMillis: Long = EXPIRE_CHECK_MILLIS,
 ) : ViewModel() {
     /** The store changes only in the collector after the merge, one change at a time. */
     private val devices: Flow<List<BleDevice>> = merge(
-        source.observations().map<List<BleAdvertisement>, Change> { Change.Observed(it) },
+        whileScanning { source.observations() }.map<List<BleAdvertisement>, Change> { Change.Observed(it) },
         expireTicks().map { Change.Tick },
     )
         .map { change ->
@@ -51,12 +58,20 @@ class BluetoothViewModel(
         .onStart { emit(store.devices) }
 
     val screen: StateFlow<BluetoothScreenState> = combine(
-        source.availability().onStart { emit(BluetoothAvailability.Ready) },
+        switches.state.map { it.bluetoothDevices }.distinctUntilChanged(),
+        whileScanning { source.availability() }.onStart { emit(BluetoothAvailability.Ready) },
         devices,
-        presenter::screen,
-    )
+    ) { isOn, availability, devices -> if (isOn) presenter.screen(availability, devices) else BluetoothScreenState.ScanningOff }
         .flowOn(backgroundDispatcher)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_MILLIS), BluetoothScreenState.Searching)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, BluetoothScreenState.Searching)
+
+    /** Switches the scan back on, from the screen that says it is off. */
+    fun turnScanOn() = switches.set(ScanKind.BluetoothDevices, true)
+
+    /** [flow] while the scan runs; switching it off cancels it, and the shared scan stops after its timeout. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun <T> whileScanning(flow: () -> Flow<T>): Flow<T> =
+        switches.active.map { it.bluetoothDevices }.distinctUntilChanged().flatMapLatest { on -> if (on) flow() else emptyFlow() }
 
     private fun expireTicks(): Flow<Unit> = flow {
         while (true) {
@@ -73,7 +88,6 @@ class BluetoothViewModel(
 
     companion object {
         private const val EXPIRE_CHECK_MILLIS = 10_000L
-        private const val STOP_SHARING_MILLIS = 5_000L
 
         /** Builds it from the application, with the phone's own Bluetooth LE scan. */
         val Factory: ViewModelProvider.Factory = viewModelFactory {
@@ -83,6 +97,7 @@ class BluetoothViewModel(
                     source = PhoneBluetoothObservationSource(application.bluetoothScans),
                     store = BluetoothDeviceStore(),
                     presenter = BluetoothPresenter(ResourcesScreenText(application.resources)),
+                    switches = application.scanSwitches,
                 )
             }
         }

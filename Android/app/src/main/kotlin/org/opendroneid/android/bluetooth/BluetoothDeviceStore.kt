@@ -7,6 +7,7 @@ private val logger = KotlinLogging.logger {}
 /**
  * One device around the phone, its addresses chained by [BleGrouping].
  *
+ * @property uasId the Remote ID UAS ID, for a drone that has sent its Basic ID.
  * @property id a key for the row, from the serial of the chain's first address, never the address.
  * @property address the current address. Shown on screen only; never logged above trace and never stored.
  * @property addressCount how many addresses are in the chain: more than 1 means the device has changed address.
@@ -16,6 +17,7 @@ data class BleDevice(
     val id: String,
     val classification: BleClassification,
     val name: String?,
+    val uasId: String? = null,
     val rssiDbm: Int,
     val txPowerDbm: Int?,
     val isConnectable: Boolean,
@@ -58,6 +60,7 @@ class BluetoothDeviceStore(
     private fun update(previous: BleRecord?, heard: BleAdvertisement, now: Long): BleRecord {
         val merged = previous?.advertisement?.mergedWith(heard) ?: heard
         val classification = classifier.classify(merged)
+        val heardRssiDbm = heard.rssiDbm.takeIf { it < UNAVAILABLE_RSSI_DBM } ?: previous?.rssiDbm ?: WEAKEST_RSSI_DBM
         return BleRecord(
             serial = previous?.serial ?: nextSerial++,
             advertisement = merged,
@@ -65,8 +68,8 @@ class BluetoothDeviceStore(
             fingerprint = BleFingerprint.of(merged, classification),
             firstSeenMillis = previous?.firstSeenMillis ?: now,
             lastSeenMillis = now,
-            firstRssiDbm = previous?.firstRssiDbm ?: heard.rssiDbm,
-            rssiDbm = previous?.let { (it.rssiDbm * (SMOOTHING - 1) + heard.rssiDbm) / SMOOTHING } ?: heard.rssiDbm,
+            firstRssiDbm = previous?.firstRssiDbm ?: heardRssiDbm,
+            rssiDbm = previous?.let { (it.rssiDbm * (SMOOTHING - 1) + heardRssiDbm) / SMOOTHING } ?: heardRssiDbm,
         )
     }
 
@@ -81,6 +84,7 @@ class BluetoothDeviceStore(
             id = "ble-${chain.first().serial}",
             classification = latest.classification,
             name = chain.asReversed().firstNotNullOfOrNull { it.advertisement.localName },
+            uasId = chain.firstNotNullOfOrNull { it.advertisement.remoteIdUasId },
             rssiDbm = latest.rssiDbm,
             txPowerDbm = latest.advertisement.txPowerDbm,
             isConnectable = latest.advertisement.isConnectable,
@@ -95,5 +99,13 @@ class BluetoothDeviceStore(
 
         /** The new signal counts for 1 part in this many, so a jumpy reading settles. */
         private const val SMOOTHING = 4
+
+        /**
+         * Some Bluetooth chips report 127, "not available", for an advertisement's signal; no real
+         * reading is this strong. Such a reading keeps the signal heard before, so it never drags the average up.
+         */
+        private const val UNAVAILABLE_RSSI_DBM = 20
+
+        private const val WEAKEST_RSSI_DBM = -127
     }
 }

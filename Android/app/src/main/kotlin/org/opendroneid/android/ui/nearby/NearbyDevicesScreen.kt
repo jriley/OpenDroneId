@@ -30,15 +30,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.opendroneid.android.R
+import org.opendroneid.android.ui.ScanningOffMessage
 import org.opendroneid.android.ui.theme.MinTouchTarget
 
 /** The Wi-Fi networks around the phone, one row per device, or why there are none to show. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NearbyDevicesScreen(state: NearbyScreenState, modifier: Modifier = Modifier) {
+fun NearbyDevicesScreen(state: NearbyScreenState, onTurnScanOn: () -> Unit, modifier: Modifier = Modifier) {
     Scaffold(modifier = modifier, topBar = { TopAppBar(title = { Text(stringResource(R.string.nav_wifi)) }) }) { padding ->
         when (state) {
             NearbyScreenState.Searching -> Message(R.string.nearby_searching, Modifier.padding(padding))
+            NearbyScreenState.ScanningOff -> ScanningOffMessage(R.string.nearby_scanning_off, onTurnScanOn, Modifier.padding(padding))
             NearbyScreenState.NeedsLocationPermission -> Message(R.string.nearby_needs_location_permission, Modifier.padding(padding))
             NearbyScreenState.WifiOff -> Message(R.string.nearby_wifi_off, Modifier.padding(padding))
             NearbyScreenState.Unsupported -> Message(R.string.nearby_unsupported, Modifier.padding(padding))

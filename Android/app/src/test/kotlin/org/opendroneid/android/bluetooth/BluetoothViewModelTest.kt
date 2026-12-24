@@ -7,7 +7,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -22,6 +21,9 @@ import org.junit.Before
 import org.junit.Test
 import org.opendroneid.android.app.screen.FakeScreenText
 import org.opendroneid.android.scan.BluetoothAvailability
+import org.opendroneid.android.scan.FakeScanSwitchPreference
+import org.opendroneid.android.scan.ScanKind
+import org.opendroneid.android.scan.ScanSwitches
 import org.opendroneid.android.ui.bluetooth.BluetoothScreenState
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -29,6 +31,7 @@ class BluetoothViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val observations = MutableSharedFlow<List<BleAdvertisement>>(extraBufferCapacity = 8)
     private val availability = MutableStateFlow(BluetoothAvailability.Ready)
+    private val switches = ScanSwitches(FakeScanSwitchPreference()).also { it.setForeground(true) }
 
     @Before
     fun setUp() {
@@ -42,7 +45,6 @@ class BluetoothViewModelTest {
 
     @Test
     fun `it starts searching, shows what the scan finds, and forgets it after the maximum age`() = viewModelTest { viewModel ->
-        backgroundScope.launch { viewModel.screen.collect {} }
         runCurrent()
         assertEquals(BluetoothScreenState.Searching, viewModel.screen.value)
 
@@ -58,7 +60,6 @@ class BluetoothViewModelTest {
 
     @Test
     fun `it names the reason when Bluetooth can't be heard`() = viewModelTest { viewModel ->
-        backgroundScope.launch { viewModel.screen.collect {} }
         runCurrent()
 
         availability.value = BluetoothAvailability.BluetoothOff
@@ -70,6 +71,59 @@ class BluetoothViewModelTest {
         assertEquals(BluetoothScreenState.NeedsPermission, viewModel.screen.value)
     }
 
+    @Test
+    fun `the scan stops when its switch goes off and starts again when it goes on`() = viewModelTest {
+        runCurrent()
+        assertEquals(1, observations.subscriptionCount.value)
+        assertEquals(1, availabilityCollectors())
+
+        switches.set(ScanKind.BluetoothDevices, false)
+        runCurrent()
+        assertEquals(0, observations.subscriptionCount.value)
+        assertEquals(0, availabilityCollectors())
+
+        switches.set(ScanKind.BluetoothDevices, true)
+        runCurrent()
+        assertEquals(1, observations.subscriptionCount.value)
+    }
+
+    @Test
+    fun `the scan stops while the app is in the background`() = viewModelTest {
+        runCurrent()
+
+        switches.setForeground(false)
+        runCurrent()
+        assertEquals(0, observations.subscriptionCount.value)
+
+        switches.setForeground(true)
+        runCurrent()
+        assertEquals(1, observations.subscriptionCount.value)
+    }
+
+    @Test
+    fun `a scan that is off says so, and the button turns it on`() = viewModelTest { viewModel ->
+        switches.set(ScanKind.BluetoothDevices, false)
+        runCurrent()
+        assertEquals(BluetoothScreenState.ScanningOff, viewModel.screen.value)
+
+        viewModel.turnScanOn()
+        runCurrent()
+        assertEquals(BluetoothScreenState.Searching, viewModel.screen.value)
+        assertTrue(switches.state.value.bluetoothDevices)
+    }
+
+    @Test
+    fun `the list keeps filling while no screen is looking`() = viewModelTest { viewModel ->
+        runCurrent()
+
+        observations.tryEmit(listOf(advertisement(address = "P", manufacturerData = appleMessage(0x10))))
+        runCurrent()
+
+        assertEquals(1, (viewModel.screen.value as BluetoothScreenState.Showing).rows.size)
+    }
+
+    private fun availabilityCollectors() = if (availability.subscriptionCount.value > 0) 1 else 0
+
     private fun viewModelTest(block: suspend TestScope.(BluetoothViewModel) -> Unit) = runTest(dispatcher) {
         val source = object : BluetoothObservationSource {
             override fun observations(): Flow<List<BleAdvertisement>> = observations
@@ -80,6 +134,7 @@ class BluetoothViewModelTest {
             source = source,
             store = BluetoothDeviceStore(clockMillis = { testScheduler.currentTime }),
             presenter = BluetoothPresenter(FakeScreenText()),
+            switches = switches,
             backgroundDispatcher = dispatcher,
         )
         try {
