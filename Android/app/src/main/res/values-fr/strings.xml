@@ -129,6 +129,7 @@
     <string name="nearby_unsupported">Ce téléphone n\'a pas de Wi-Fi.</string>
     <string name="nearby_hidden_network">Réseau masqué</string>
     <string name="nearby_maker">Fabricant : %1$s</string>
+    <string name="nearby_maker_wps">Fabricant : %1$s (d’après WPS)</string>
     <string name="nearby_maker_unlisted">Fabricant absent de la liste</string>
     <string name="nearby_kind_drone">Drone probable</string>
     <string name="nearby_kind_router">Routeur</string>
@@ -166,4 +167,9 @@
         <item quantity="many">%d drones</item>
         <item quantity="other">%d drones</item>
     </plurals>
+    <string name="scan_indicator_ble">BLE</string>
+    <string name="scan_indicator_wifi">Wi-Fi</string>
+    <string name="scan_indicator_description_ble">Recherche en cours : BLE</string>
+    <string name="scan_indicator_description_wifi">Recherche en cours : Wi-Fi</string>
+    <string name="scan_indicator_description_both">Recherche en cours : BLE et Wi-Fi</string>
 </resources>

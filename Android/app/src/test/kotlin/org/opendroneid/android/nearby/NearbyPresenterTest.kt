@@ -18,7 +18,8 @@ class NearbyPresenterTest {
         names: List<String> = listOf(id),
         maker: MakerLookup = MakerLookup.Derived,
         bands: List<WifiBand> = listOf(WifiBand.Band2_4Ghz),
-    ) = NearbyDevice(id, names, maker, kind, rssi, bands, lastSeenMillis = 0)
+        addresses: List<Bssid> = emptyList(),
+    ) = NearbyDevice(id, names, maker, kind, rssi, bands, addresses, lastSeenMillis = 0)
 
     private fun showing(vararg devices: NearbyDevice) =
         presenter.screen(WifiAvailability.Ready, devices.toList()) as NearbyScreenState.Showing
@@ -44,6 +45,29 @@ class NearbyPresenterTest {
 
         assertEquals("drone", showing(device("router", -30), drone).leadingDroneId)
         assertEquals("", showing(device("router", -30)).leadingDroneId)
+    }
+
+    @Test
+    fun `an address is upper-case with colons`() {
+        val row = rows(device("x", -50, addresses = listOf(checkNotNull(Bssid.parse("50:7b:91:b1:d7:0e"))))).single()
+
+        assertEquals("50:7B:91:B1:D7:0E", row.addresses)
+    }
+
+    @Test
+    fun `several addresses are comma separated in the order given`() {
+        val addresses = listOf("a0:68:7e:99:7b:80", "a6:68:7e:99:7b:83").map { checkNotNull(Bssid.parse(it)) }
+
+        val row = rows(device("x", -50, addresses = addresses)).single()
+
+        assertEquals("A0:68:7E:99:7B:80, A6:68:7E:99:7B:83", row.addresses)
+    }
+
+    @Test
+    fun `a maker from WPS says so`() {
+        val row = rows(device("x", -50, maker = MakerLookup.FromWps("Netgear"))).single()
+
+        assertEquals("${R.string.nearby_maker_wps}|Netgear", row.makerLine)
     }
 
     @Test

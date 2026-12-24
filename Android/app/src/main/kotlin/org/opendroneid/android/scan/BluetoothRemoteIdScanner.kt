@@ -37,6 +37,7 @@ private val logger = KotlinLogging.logger {}
  */
 class BluetoothRemoteIdScanner(
     context: Context,
+    private val radioActivity: LocalRadioActivity,
     /** Null when the phone has no Bluetooth. */
     val adapter: BluetoothAdapter? = context.applicationContext.getSystemService(BluetoothManager::class.java)?.adapter,
     private val limiter: BluetoothScanLimiter = BluetoothScanLimiter.shared,
@@ -77,6 +78,7 @@ class BluetoothRemoteIdScanner(
         }
 
         val scanner = availableScanner()
+        var isCounted = false
         if (scanner == null) {
             logger.warn { "BluetoothRemoteIdScanner.scan: isEnabled:${adapter?.isEnabled}, hasScanPermission:${hasScanPermission()}" }
             close()
@@ -84,9 +86,14 @@ class BluetoothRemoteIdScanner(
             limiter.awaitTurn()
             logger.info { "BluetoothRemoteIdScanner.scan: isFiltered:${filters != null}" }
             scanner.startScan(filters, settings, callback)
+            radioActivity.bluetoothScanStarted()
+            isCounted = true
         }
 
-        awaitClose { scanner?.let { stopQuietly(it, callback) } }
+        awaitClose {
+            scanner?.let { stopQuietly(it, callback) }
+            if (isCounted) radioActivity.bluetoothScanStopped()
+        }
     }
 
     internal fun supportsLongRange(): Boolean =

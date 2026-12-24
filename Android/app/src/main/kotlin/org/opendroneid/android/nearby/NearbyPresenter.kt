@@ -34,6 +34,7 @@ class NearbyPresenter(private val strings: ScreenText) {
             title = device.names.joinToString(", ").ifEmpty { strings.get(R.string.nearby_hidden_network) },
             makerLine = makerLine(device.maker),
             kindLabel = strings.get(kindLabel(kind)),
+            addresses = device.addresses.joinToString(", ") { it.toString().uppercase() },
             bands = device.bands.joinToString(", ") { strings.get(bandLabel(it)) },
             signal = strings.get(R.string.nearby_signal, device.strongestRssiDbm),
             clueSummary = (kind as? WifiDeviceKind.ProbableDrone)
@@ -45,6 +46,7 @@ class NearbyPresenter(private val strings: ScreenText) {
 
     private fun makerLine(maker: MakerLookup): String = when (maker) {
         is MakerLookup.Known -> strings.get(R.string.nearby_maker, maker.maker.name)
+        is MakerLookup.FromWps -> strings.get(R.string.nearby_maker_wps, maker.name)
         MakerLookup.Unlisted -> strings.get(R.string.nearby_maker_unlisted)
         MakerLookup.Derived -> ""
     }

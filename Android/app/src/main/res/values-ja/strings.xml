@@ -130,6 +130,7 @@
     <string name="nearby_unsupported">この端末にはWi-Fiがありません。</string>
     <string name="nearby_hidden_network">非公開ネットワーク</string>
     <string name="nearby_maker">メーカー: %1$s</string>
+    <string name="nearby_maker_wps">メーカー: %1$s（WPS より）</string>
     <string name="nearby_maker_unlisted">メーカーはリストにありません</string>
     <string name="nearby_kind_drone">ドローンの可能性あり</string>
     <string name="nearby_kind_router">ルーター</string>
@@ -165,4 +166,9 @@
     <plurals name="drone_count">
         <item quantity="other">ドローン %d 機</item>
     </plurals>
+    <string name="scan_indicator_ble">BLE</string>
+    <string name="scan_indicator_wifi">Wi-Fi</string>
+    <string name="scan_indicator_description_ble">BLE をスキャン中</string>
+    <string name="scan_indicator_description_wifi">Wi-Fi をスキャン中</string>
+    <string name="scan_indicator_description_both">BLE と Wi-Fi をスキャン中</string>
 </resources>

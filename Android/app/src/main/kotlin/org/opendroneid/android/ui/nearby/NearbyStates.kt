@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 /**
  * One device in the nearby list, every value formatted. A blank [makerLine] or [clueSummary] is not shown.
  *
+ * @property addresses the hardware addresses, upper-case with colons, comma separated.
  * @property bands the bands it was heard on, such as "2.4 GHz, 5 GHz".
  * @property clueSummary why it looks like a drone; blank for anything else.
  */
@@ -14,6 +15,7 @@ data class NearbyRowState(
     val title: String,
     val makerLine: String,
     val kindLabel: String,
+    val addresses: String,
     val bands: String,
     val signal: String,
     val clueSummary: String,

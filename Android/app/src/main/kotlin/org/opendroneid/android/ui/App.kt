@@ -7,11 +7,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
@@ -20,6 +23,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import kotlinx.coroutines.flow.StateFlow
 import org.opendroneid.android.R
 import org.opendroneid.android.app.ScanViewModel
 import org.opendroneid.android.app.screen.ScreenViewModel
@@ -58,6 +63,9 @@ import org.opendroneid.android.ui.map.MapSlot
 import org.opendroneid.android.ui.nearby.NearbyDevicesScreen
 import org.opendroneid.android.ui.settings.SettingsActions
 import org.opendroneid.android.ui.settings.SettingsScreen
+import org.opendroneid.android.ui.scanindicator.ScanIndicator
+import org.opendroneid.android.ui.scanindicator.ScanIndicatorStripHeight
+import org.opendroneid.android.ui.scanindicator.ScanIndicatorState
 import org.opendroneid.android.ui.startup.ReadinessBanner
 import org.opendroneid.android.ui.startup.StartupViewModel
 
@@ -67,7 +75,7 @@ import org.opendroneid.android.ui.startup.StartupViewModel
  * after it hides.
  */
 @Composable
-fun OpenDroneIdApp(scan: ScanViewModel, screens: ScreenViewModel, nearby: NearbyViewModel, startup: StartupViewModel) {
+fun OpenDroneIdApp(scan: ScanViewModel, screens: ScreenViewModel, nearby: NearbyViewModel, startup: StartupViewModel, scanIndicator: StateFlow<ScanIndicatorState>) {
     val backStack = rememberSaveable(saver = Destination.BackStackSaver) { SnapshotStateList<Destination>().apply { add(Destination.Map) } }
     val readiness by startup.readiness.collectAsStateWithLifecycle()
     val requestPermissions = rememberPermissionRequest(startup, onAnswered = scan::onReadyToScan)
@@ -124,11 +132,11 @@ fun OpenDroneIdApp(scan: ScanViewModel, screens: ScreenViewModel, nearby: Nearby
                     entry<Destination.DroneDetail> { destination ->
                         val details = remember(destination.droneId) { screens.details(destination.droneId) }
                         val state by details.collectAsStateWithLifecycle(DetailScreenState.Loading)
-                        Opaque { DroneDetailScreen(state, onBack = { backStack.removeLastOrNull() }) }
+                        Opaque { DroneDetailScreen(state, onBack = { backStack.removeLastOrNull() }, Modifier.padding(bottom = ScanIndicatorStripHeight)) }
                     }
                 },
             )
-            BottomBar(backStack, onHeightChanged = { barHeight = it }, Modifier.align(Alignment.BottomCenter))
+            BottomBar(backStack, scanIndicator, onHeightChanged = { barHeight = it }, Modifier.align(Alignment.BottomCenter))
         }
     }
 }
@@ -139,26 +147,44 @@ private fun Opaque(content: @Composable () -> Unit) = Surface(color = MaterialTh
 
 /**
  * The tabs. It reads the back stack itself, so a tab switch recomposes the bar and the screens,
- * not the whole app. Slides away with the screens that cover it, rather than vanishing.
+ * not the whole app. Slides away with the screens that cover it, rather than vanishing. The
+ * scanning indicator sits on top of the bar; where the bar is hidden it sits above the system
+ * navigation area instead.
  */
 @Composable
-private fun BottomBar(backStack: SnapshotStateList<Destination>, onHeightChanged: (Dp) -> Unit, modifier: Modifier) {
+private fun BottomBar(
+    backStack: SnapshotStateList<Destination>,
+    scanIndicator: StateFlow<ScanIndicatorState>,
+    onHeightChanged: (Dp) -> Unit,
+    modifier: Modifier,
+) {
     val current = backStack.lastOrNull()
+    val isTopLevel = current in Destination.topLevel
     val density = LocalDensity.current
-    AnimatedVisibility(
-        visible = current in Destination.topLevel,
-        enter = slideInVertically { it },
-        exit = slideOutVertically { it },
-        modifier = modifier,
-    ) {
-        NavigationBar(Modifier.onSizeChanged { size -> if (size.height > 0) onHeightChanged(with(density) { size.height.toDp() }) }) {
-            Destination.topLevel.forEach { destination ->
-                NavigationBarItem(
-                    selected = current == destination,
-                    onClick = { backStack.showTopLevel(destination) },
-                    icon = { Icon(destination.icon, contentDescription = null) },
-                    label = { Text(stringResource(destination.label)) },
-                )
+    Box(modifier) {
+        AnimatedVisibility(
+            visible = isTopLevel,
+            enter = slideInVertically { it },
+            exit = slideOutVertically { it },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            Column(Modifier.onSizeChanged { size -> if (size.height > 0) onHeightChanged(with(density) { size.height.toDp() }) }) {
+                ScanIndicator(scanIndicator, NavigationBarDefaults.containerColor)
+                NavigationBar {
+                    Destination.topLevel.forEach { destination ->
+                        NavigationBarItem(
+                            selected = current == destination,
+                            onClick = { backStack.showTopLevel(destination) },
+                            icon = { Icon(destination.icon, contentDescription = null) },
+                            label = { Text(stringResource(destination.label)) },
+                        )
+                    }
+                }
+            }
+        }
+        if (isTopLevel.not()) {
+            Column(Modifier.align(Alignment.BottomCenter).background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
+                ScanIndicator(scanIndicator, MaterialTheme.colorScheme.background)
             }
         }
     }

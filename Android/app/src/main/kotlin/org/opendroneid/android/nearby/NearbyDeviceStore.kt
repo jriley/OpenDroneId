@@ -9,6 +9,7 @@ private val logger = KotlinLogging.logger {}
  *
  * @property id the lowest BSSID of the device's networks.
  * @property names the visible network names; empty when every network is hidden.
+ * @property addresses the BSSIDs, in band order then address order. Shown on screen only, never logged above debug.
  * @property lastSeenMillis the wall clock when any of the device's networks was last in a scan.
  */
 data class NearbyDevice(
@@ -18,6 +19,7 @@ data class NearbyDevice(
     val kind: WifiDeviceKind,
     val strongestRssiDbm: Int,
     val bands: List<WifiBand>,
+    val addresses: List<Bssid>,
     val lastSeenMillis: Long,
 )
 
@@ -57,7 +59,7 @@ class NearbyDeviceStore(
     }
 
     private fun deviceOf(networks: List<WifiNetwork>): NearbyDevice {
-        val device = WifiDevice(networks, MakerLookup.of(networks.map { it.bssid }, directory))
+        val device = WifiDevice(networks, MakerLookup.of(networks, directory))
         val kind = classifier.classify(device)
         logger.trace { "NearbyDeviceStore.deviceOf: bssid:${networks.first().bssid}, kind:$kind" }
         return NearbyDevice(
@@ -67,6 +69,7 @@ class NearbyDeviceStore(
             kind = kind,
             strongestRssiDbm = networks.maxOf { it.rssiDbm },
             bands = networks.map { it.band }.distinct().sorted(),
+            addresses = networks.sortedWith(compareBy({ it.band }, { it.bssid.value })).map { it.bssid }.distinct(),
             lastSeenMillis = networks.maxOf { sightings[it.bssid]?.seenAtMillis ?: Long.MIN_VALUE },
         )
     }

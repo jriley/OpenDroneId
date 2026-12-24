@@ -28,6 +28,22 @@ class NearbyDeviceStoreTest {
     }
 
     @Test
+    fun `a device lists its addresses in band order, then address order`() {
+        store.onObservations(
+            listOf(
+                network("a0:68:7e:11:22:31", frequencyMhz = 5180),
+                network("a6:68:7e:11:22:30", frequencyMhz = 5180),
+                network("a0:68:7e:11:22:32", frequencyMhz = 2412),
+            ),
+        )
+
+        assertEquals(
+            listOf("a0:68:7e:11:22:32", "a0:68:7e:11:22:31", "a6:68:7e:11:22:30"),
+            store.devices.single().addresses.map { it.toString() },
+        )
+    }
+
+    @Test
     fun `a device is dropped once not seen for the maximum age`() {
         store.onObservations(listOf(network("00:11:22:33:44:55")))
 

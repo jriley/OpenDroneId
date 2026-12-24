@@ -28,9 +28,12 @@ class CuratedOuiDirectory : OuiDirectory {
     }
 }
 
-/** What the directory says about a device's makers. */
+/** What the directory, or failing that the networks' WPS elements, say about a device's makers. */
 sealed interface MakerLookup {
     data class Known(val maker: Maker) : MakerLookup
+
+    /** Not in the directory, but a network advertised this name as its WPS manufacturer. */
+    data class FromWps(val name: String) : MakerLookup
 
     /** Every address is a universal one and none is in the directory. */
     data object Unlisted : MakerLookup
@@ -39,12 +42,26 @@ sealed interface MakerLookup {
     data object Derived : MakerLookup
 
     companion object {
+        private val GENERIC_WPS_NAMES = setOf("unknown", "n/a", "none", "manufacturer")
+
         /**
          * The first address of [bssids] the [directory] knows, looked up as-is, derived or not:
          * routers set local bits to make extra addresses, so a derived one can still match.
+         * Only when none matches and an address is a universal one, the first usable WPS
+         * manufacturer of [networks] names the maker.
          */
-        fun of(bssids: List<Bssid>, directory: OuiDirectory): MakerLookup =
-            bssids.firstNotNullOfOrNull { directory.maker(it.oui) }?.let(::Known)
-                ?: if (bssids.any { it.isLocallyAdministered.not() }) Unlisted else Derived
+        fun of(networks: List<WifiNetwork>, directory: OuiDirectory): MakerLookup {
+            val bssids = networks.map { it.bssid }
+            return bssids.firstNotNullOfOrNull { directory.maker(it.oui) }?.let(::Known)
+                ?: if (bssids.any { it.isLocallyAdministered.not() }) {
+                    wpsManufacturer(networks)?.let(::FromWps) ?: Unlisted
+                } else {
+                    Derived
+                }
+        }
+
+        private fun wpsManufacturer(networks: List<WifiNetwork>): String? =
+            networks.firstNotNullOfOrNull { (it.wps as? WpsInfo.Present)?.manufacturer?.trim { c -> c.isWhitespace() || c == '\u0000' } }
+                ?.takeIf { it.isNotEmpty() && it.lowercase() !in GENERIC_WPS_NAMES }
     }
 }

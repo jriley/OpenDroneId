@@ -83,6 +83,7 @@ private fun NearbyRow(row: NearbyRowState) {
             Column {
                 Text(row.kindLabel, fontWeight = if (row.isProbableDrone) FontWeight.Bold else null)
                 if (row.makerLine.isNotEmpty()) Text(row.makerLine)
+                Text(row.addresses, style = MaterialTheme.typography.labelSmall)
                 Text(row.bands + " · " + row.signal, style = MaterialTheme.typography.labelSmall)
                 if (row.clueSummary.isNotEmpty()) Text(row.clueSummary, style = MaterialTheme.typography.bodySmall)
             }

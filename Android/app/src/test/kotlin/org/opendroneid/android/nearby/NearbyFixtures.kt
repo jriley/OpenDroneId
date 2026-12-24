@@ -19,7 +19,7 @@ fun network(
 )
 
 fun device(vararg networks: WifiNetwork, directory: OuiDirectory = CuratedOuiDirectory()): WifiDevice =
-    WifiDevice(networks.toList(), MakerLookup.of(networks.map { it.bssid }, directory))
+    WifiDevice(networks.toList(), MakerLookup.of(networks.toList(), directory))
 
 /** A vendor element body for the WPS OUI and type, with [attributes] after it. */
 fun wpsElement(vararg attributes: ByteArray): ByteArray =

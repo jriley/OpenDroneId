@@ -8,6 +8,7 @@ import androidx.activity.viewModels
 import org.opendroneid.android.app.ScanViewModel
 import org.opendroneid.android.app.screen.ScreenViewModel
 import org.opendroneid.android.nearby.NearbyViewModel
+import org.opendroneid.android.ui.scanindicator.ScanIndicatorViewModel
 import org.opendroneid.android.ui.startup.StartupViewModel
 import org.opendroneid.android.ui.theme.OpenDroneIdTheme
 
@@ -16,13 +17,14 @@ class MainActivity : ComponentActivity() {
     private val scan: ScanViewModel by viewModels { ScanViewModel.Factory }
     private val screens: ScreenViewModel by viewModels { ScreenViewModel.Factory }
     private val nearby: NearbyViewModel by viewModels { NearbyViewModel.Factory }
+    private val scanIndicator: ScanIndicatorViewModel by viewModels { ScanIndicatorViewModel.Factory }
     private val startup: StartupViewModel by viewModels { StartupViewModel.Factory }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            OpenDroneIdTheme { OpenDroneIdApp(scan, screens, nearby, startup) }
+            OpenDroneIdTheme { OpenDroneIdApp(scan, screens, nearby, startup, scanIndicator.indicator) }
         }
     }
 }

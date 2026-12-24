@@ -77,6 +77,7 @@ interface WifiScanSource {
  */
 class WifiScans(
     context: Context,
+    private val radioActivity: LocalRadioActivity,
     private val wifiManager: WifiManager? = context.applicationContext.getSystemService(WifiManager::class.java),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val scanIntervalMillis: Long = DEFAULT_SCAN_INTERVAL_MILLIS,
@@ -98,6 +99,7 @@ class WifiScans(
             override fun onReceive(context: Context, intent: Intent) {
                 val updated = intent.getBooleanExtra(WifiManager.EXTRA_RESULTS_UPDATED, false)
                 logger.trace { "WifiScans.onReceive: action:${intent.action}, updated:$updated" }
+                if (intent.action == WifiManager.SCAN_RESULTS_AVAILABLE_ACTION) radioActivity.wifiResultsArrived()
                 when (intent.action) {
                     WifiManager.SCAN_RESULTS_AVAILABLE_ACTION -> if (updated) trySend(Trigger.Results)
                     else -> trySend(Trigger.Status)
@@ -143,6 +145,7 @@ class WifiScans(
     @Suppress("DEPRECATION") // startScan is deprecated but still the only way to request a scan.
     private fun requestScan() {
         val started = wifiManager?.startScan() == true
+        if (started) radioActivity.wifiScanStarted()
         logger.trace { "WifiScans.requestScan: started:$started" }
     }
 
