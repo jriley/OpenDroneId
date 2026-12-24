@@ -6,6 +6,7 @@ import org.opendroneid.android.BuildConfig
 import org.opendroneid.android.logging.AppLogging
 import org.opendroneid.android.scan.RemoteIdReceiver
 import org.opendroneid.android.scan.RemoteIdScanners
+import org.opendroneid.android.scan.WifiScans
 
 class OpenDroneIdApplication : Application() {
     /**
@@ -13,7 +14,13 @@ class OpenDroneIdApplication : Application() {
      * [org.opendroneid.android.app.screen.ScreenViewModel], which shows what it hears. It lives as
      * long as the process; the scanning stops when the screen goes away.
      */
-    val receiver: RemoteIdReceiver by lazy { RemoteIdReceiver(RemoteIdScanners.create(this)) }
+    val receiver: RemoteIdReceiver by lazy { RemoteIdReceiver(RemoteIdScanners.create(this, wifiScans)) }
+
+    /**
+     * The one Wi-Fi scan, shared by the Remote ID beacon scanner and the nearby-devices screen:
+     * Android allows a foreground app 4 scans per 2 minutes. It runs while either collects.
+     */
+    val wifiScans: WifiScans by lazy { WifiScans(this) }
 
     override fun onCreate() {
         super.onCreate()

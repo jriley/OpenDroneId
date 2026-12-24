@@ -15,8 +15,8 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -46,6 +46,7 @@ import androidx.navigation3.ui.NavDisplay
 import org.opendroneid.android.R
 import org.opendroneid.android.app.ScanViewModel
 import org.opendroneid.android.app.screen.ScreenViewModel
+import org.opendroneid.android.nearby.NearbyViewModel
 import org.opendroneid.android.ui.drone.DetailScreenState
 import org.opendroneid.android.ui.drone.DroneDetailScreen
 import org.opendroneid.android.ui.map.GoogleMapType
@@ -54,7 +55,7 @@ import org.opendroneid.android.ui.map.MapLayer
 import org.opendroneid.android.ui.map.MapLayerState
 import org.opendroneid.android.ui.map.MapScreen
 import org.opendroneid.android.ui.map.MapSlot
-import org.opendroneid.android.ui.placeholder.ComingSoonScreen
+import org.opendroneid.android.ui.nearby.NearbyDevicesScreen
 import org.opendroneid.android.ui.settings.SettingsActions
 import org.opendroneid.android.ui.settings.SettingsScreen
 import org.opendroneid.android.ui.startup.ReadinessBanner
@@ -66,7 +67,7 @@ import org.opendroneid.android.ui.startup.StartupViewModel
  * after it hides.
  */
 @Composable
-fun OpenDroneIdApp(scan: ScanViewModel, screens: ScreenViewModel, startup: StartupViewModel) {
+fun OpenDroneIdApp(scan: ScanViewModel, screens: ScreenViewModel, nearby: NearbyViewModel, startup: StartupViewModel) {
     val backStack = rememberSaveable(saver = Destination.BackStackSaver) { SnapshotStateList<Destination>().apply { add(Destination.Map) } }
     val readiness by startup.readiness.collectAsStateWithLifecycle()
     val requestPermissions = rememberPermissionRequest(startup, onAnswered = scan::onReadyToScan)
@@ -112,8 +113,9 @@ fun OpenDroneIdApp(scan: ScanViewModel, screens: ScreenViewModel, startup: Start
                     entry<Destination.Map>(metadata = ScreenTransitions.tab(Destination.topLevel.indexOf(Destination.Map))) {
                         MapSlot(mapLayer)
                     }
-                    entry<Destination.ComingSoon>(metadata = ScreenTransitions.tab(Destination.topLevel.indexOf(Destination.ComingSoon))) {
-                        Opaque { ComingSoonScreen(aboveBar) }
+                    entry<Destination.NearbyDevices>(metadata = ScreenTransitions.tab(Destination.topLevel.indexOf(Destination.NearbyDevices))) {
+                        val state by nearby.screen.collectAsStateWithLifecycle()
+                        Opaque { NearbyDevicesScreen(state, aboveBar) }
                     }
                     entry<Destination.Settings>(metadata = ScreenTransitions.tab(Destination.topLevel.indexOf(Destination.Settings))) {
                         val settings by screens.settings.collectAsStateWithLifecycle()
@@ -215,13 +217,13 @@ private fun SnapshotStateList<Destination>.showTopLevel(destination: Destination
 private val Destination.icon
     get() = when (this) {
         Destination.Settings -> Icons.Filled.Settings
-        Destination.ComingSoon -> Icons.Filled.Star
+        Destination.NearbyDevices -> Icons.Filled.Search
         else -> Icons.Filled.LocationOn
     }
 
 private val Destination.label: Int
     get() = when (this) {
         Destination.Settings -> R.string.settings
-        Destination.ComingSoon -> R.string.nav_coming_soon
+        Destination.NearbyDevices -> R.string.nav_nearby
         else -> R.string.nav_map
     }

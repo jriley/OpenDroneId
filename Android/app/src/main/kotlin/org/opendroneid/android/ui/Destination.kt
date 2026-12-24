@@ -10,8 +10,8 @@ sealed interface Destination {
     /** The map with the drone list in a bottom sheet: the start destination. */
     data object Map : Destination
 
-    /** A placeholder for features to come, so the bar has a middle tab to test with. */
-    data object ComingSoon : Destination
+    /** The Wi-Fi networks around the phone, and what each probably is. */
+    data object NearbyDevices : Destination
 
     data object Settings : Destination
 
@@ -20,7 +20,7 @@ sealed interface Destination {
 
     companion object {
         /** The destinations the bottom navigation bar switches between. */
-        val topLevel: List<Destination> = listOf(Map, ComingSoon, Settings)
+        val topLevel: List<Destination> = listOf(Map, NearbyDevices, Settings)
 
         /**
          * Saves the back stack as text, so it survives rotation and process death without the
@@ -34,20 +34,20 @@ sealed interface Destination {
 
         private fun encode(destination: Destination): String = when (destination) {
             Map -> MAP
-            ComingSoon -> COMING_SOON
+            NearbyDevices -> NEARBY_DEVICES
             Settings -> SETTINGS
             is DroneDetail -> "$DRONE${destination.droneId}"
         }
 
         private fun decode(saved: String): Destination = when {
-            saved == COMING_SOON -> ComingSoon
+            saved == NEARBY_DEVICES -> NearbyDevices
             saved == SETTINGS -> Settings
             saved.startsWith(DRONE) -> saved.removePrefix(DRONE).toLongOrNull()?.let(::DroneDetail) ?: Map
             else -> Map
         }
 
         private const val MAP = "map"
-        private const val COMING_SOON = "coming_soon"
+        private const val NEARBY_DEVICES = "nearby_devices"
         private const val SETTINGS = "settings"
         private const val DRONE = "drone:"
     }

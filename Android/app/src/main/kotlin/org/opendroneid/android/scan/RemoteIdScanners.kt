@@ -15,12 +15,12 @@ class RemoteIdScanners(
     val diagnostic: BluetoothDiagnosticScanner? = null,
 ) {
     companion object {
-        /** The phone's own scanners. Debug builds also run the diagnostic scan by default. */
-        fun create(context: Context, runDiagnosticScan: Boolean = BuildConfig.DEBUG): RemoteIdScanners =
+        /** The phone's own scanners; the Wi-Fi beacon scanner reads [wifiScans], shared with the other Wi-Fi users. Debug builds also run the diagnostic scan by default. */
+        fun create(context: Context, wifiScans: WifiScanSource, runDiagnosticScan: Boolean = BuildConfig.DEBUG): RemoteIdScanners =
             BluetoothRemoteIdScanner(context).let { bluetooth ->
                 RemoteIdScanners(
                     bluetooth = bluetooth,
-                    wifiBeacon = WifiBeaconScanner(context),
+                    wifiBeacon = WifiBeaconScanner(wifiScans),
                     wifiAware = WifiAwareScanner(context),
                     diagnostic = bluetooth.takeIf { runDiagnosticScan }?.let(::BluetoothDiagnosticScanner),
                 )
