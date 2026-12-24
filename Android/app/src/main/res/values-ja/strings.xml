@@ -123,7 +123,8 @@
     <!-- Compose UI (steps 3 and 4) -->
     <string name="nav_map">地図</string>
     <string name="settings">設定</string>
-    <string name="nav_nearby">周辺の機器</string>
+    <string name="nav_wifi">Wi-Fi</string>
+    <string name="nav_bluetooth">Bluetooth</string>
     <string name="nearby_searching">周辺のWi-Fiネットワークを検索中…</string>
     <string name="nearby_needs_location_permission">周辺のWi-Fiネットワークを表示するには位置情報の権限が必要です。</string>
     <string name="nearby_wifi_off">Wi-Fiがオフです。オンにすると周辺のネットワークを表示できます。</string>
@@ -146,6 +147,76 @@
     <string name="nearby_clue_suffix">名前の末尾がアドレスと一致</string>
     <string name="nearby_clue_camera">カメラチップのメーカー</string>
     <string name="nearby_clue_open">オープン、WPSなし</string>
+    <string name="ble_searching">周辺のBluetooth機器を検索中…</string>
+    <string name="ble_needs_permission">周辺のBluetooth機器をスキャンするには権限が必要です。</string>
+    <string name="ble_bluetooth_off">Bluetoothがオフです。オンにすると周辺の機器を表示できます。</string>
+    <string name="ble_unsupported">この端末はBluetooth LEに対応していません。</string>
+    <string name="ble_address">アドレス %1$s</string>
+    <string name="ble_address_changing">アドレス %1$s · %2$s</string>
+    <plurals name="ble_addresses_seen">
+        <item quantity="other">%d 件のアドレスを確認</item>
+    </plurals>
+    <string name="ble_connectable">接続可能</string>
+    <string name="ble_note_remote_id">リモートID の送信です。このドローンは地図タブに表示されます。</string>
+    <string name="ble_kind_drone">ドローン (リモートID)</string>
+    <string name="ble_kind_tracker">トラッカー</string>
+    <string name="ble_kind_phone">スマートフォンまたはタブレット</string>
+    <string name="ble_kind_computer">パソコン</string>
+    <string name="ble_kind_earbuds">イヤホンまたはヘッドホン</string>
+    <string name="ble_kind_wearable">時計またはフィットネス機器</string>
+    <string name="ble_kind_tv">テレビまたはディスプレイ</string>
+    <string name="ble_kind_input">キーボード、マウス、コントローラー</string>
+    <string name="ble_kind_beacon">ビーコン</string>
+    <string name="ble_kind_accessory">アクセサリー</string>
+    <string name="ble_kind_unknown">不明な機器</string>
+    <string name="ble_model_remote_id">リモートID の送信</string>
+    <string name="ble_model_airpods">AirPods または Beats</string>
+    <string name="ble_model_apple_device">iPhone、iPad または Mac</string>
+    <string name="ble_model_find_my">探す (AirTag など)</string>
+    <string name="ble_model_airplay">AirPlay 機器</string>
+    <string name="ble_model_handoff">Apple 機器 (Handoff)</string>
+    <string name="ble_model_airdrop">Apple 機器 (AirDrop)</string>
+    <string name="ble_model_ibeacon">iBeacon</string>
+    <string name="ble_model_windows">Windows 機器</string>
+    <string name="ble_model_swift_pair">Swift Pair アクセサリー</string>
+    <string name="ble_model_fast_pair">Fast Pair アクセサリー</string>
+    <string name="ble_model_exposure">接触通知</string>
+    <string name="ble_model_eddystone">Eddystone ビーコン</string>
+    <string name="ble_model_google_find_my">デバイスを探す タグ</string>
+    <string name="ble_model_smarttag">Samsung SmartTag</string>
+    <string name="ble_model_tile">Tile トラッカー</string>
+    <string name="ble_model_heart_rate">心拍センサー</string>
+    <string name="ble_model_input">キーボード、マウスなどの入力機器</string>
+    <plurals name="ble_count_tracker">
+        <item quantity="other">トラッカー %d 台</item>
+    </plurals>
+    <plurals name="ble_count_phone">
+        <item quantity="other">スマートフォン %d 台</item>
+    </plurals>
+    <plurals name="ble_count_computer">
+        <item quantity="other">パソコン %d 台</item>
+    </plurals>
+    <plurals name="ble_count_earbuds">
+        <item quantity="other">イヤホン %d 台</item>
+    </plurals>
+    <plurals name="ble_count_wearable">
+        <item quantity="other">ウェアラブル %d 台</item>
+    </plurals>
+    <plurals name="ble_count_tv">
+        <item quantity="other">テレビ %d 台</item>
+    </plurals>
+    <plurals name="ble_count_input">
+        <item quantity="other">入力機器 %d 台</item>
+    </plurals>
+    <plurals name="ble_count_beacon">
+        <item quantity="other">ビーコン %d 個</item>
+    </plurals>
+    <plurals name="ble_count_accessory">
+        <item quantity="other">アクセサリー %d 個</item>
+    </plurals>
+    <plurals name="ble_count_unknown">
+        <item quantity="other">不明な機器 %d 台</item>
+    </plurals>
     <string name="back">戻る</string>
     <string name="startup_permissions_missing">一部の権限がないため、一部の無線をスキャンできません。</string>
     <string name="startup_grant">許可</string>

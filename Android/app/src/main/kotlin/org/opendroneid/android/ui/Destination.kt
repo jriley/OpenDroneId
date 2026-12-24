@@ -11,7 +11,10 @@ sealed interface Destination {
     data object Map : Destination
 
     /** The Wi-Fi networks around the phone, and what each probably is. */
-    data object NearbyDevices : Destination
+    data object Wifi : Destination
+
+    /** The Bluetooth LE devices around the phone, by kind. */
+    data object Bluetooth : Destination
 
     data object Settings : Destination
 
@@ -20,7 +23,7 @@ sealed interface Destination {
 
     companion object {
         /** The destinations the bottom navigation bar switches between. */
-        val topLevel: List<Destination> = listOf(Map, NearbyDevices, Settings)
+        val topLevel: List<Destination> = listOf(Map, Wifi, Bluetooth, Settings)
 
         /**
          * Saves the back stack as text, so it survives rotation and process death without the
@@ -34,20 +37,26 @@ sealed interface Destination {
 
         private fun encode(destination: Destination): String = when (destination) {
             Map -> MAP
-            NearbyDevices -> NEARBY_DEVICES
+            Wifi -> WIFI
+            Bluetooth -> BLUETOOTH
             Settings -> SETTINGS
             is DroneDetail -> "$DRONE${destination.droneId}"
         }
 
         private fun decode(saved: String): Destination = when {
-            saved == NEARBY_DEVICES -> NearbyDevices
+            saved == WIFI || saved == LEGACY_NEARBY_DEVICES -> Wifi
+            saved == BLUETOOTH -> Bluetooth
             saved == SETTINGS -> Settings
             saved.startsWith(DRONE) -> saved.removePrefix(DRONE).toLongOrNull()?.let(::DroneDetail) ?: Map
             else -> Map
         }
 
         private const val MAP = "map"
-        private const val NEARBY_DEVICES = "nearby_devices"
+        private const val WIFI = "wifi"
+        private const val BLUETOOTH = "bluetooth"
+
+        /** What the Wi-Fi tab was saved as, before it had that name. */
+        private const val LEGACY_NEARBY_DEVICES = "nearby_devices"
         private const val SETTINGS = "settings"
         private const val DRONE = "drone:"
     }

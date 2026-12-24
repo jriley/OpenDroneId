@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +38,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -51,7 +53,9 @@ import kotlinx.coroutines.flow.StateFlow
 import org.opendroneid.android.R
 import org.opendroneid.android.app.ScanViewModel
 import org.opendroneid.android.app.screen.ScreenViewModel
+import org.opendroneid.android.bluetooth.BluetoothViewModel
 import org.opendroneid.android.nearby.NearbyViewModel
+import org.opendroneid.android.ui.bluetooth.BluetoothScreen
 import org.opendroneid.android.ui.drone.DetailScreenState
 import org.opendroneid.android.ui.drone.DroneDetailScreen
 import org.opendroneid.android.ui.map.GoogleMapType
@@ -70,12 +74,12 @@ import org.opendroneid.android.ui.startup.ReadinessBanner
 import org.opendroneid.android.ui.startup.StartupViewModel
 
 /**
- * The receiver's screens: a bottom navigation bar over the map and the settings, and each
+ * The receiver's screens: a bottom navigation bar over the map, the Wi-Fi and Bluetooth inventories and the settings, and each
  * drone's details on top. Scanning follows this screen: on while it shows, off a few seconds
  * after it hides.
  */
 @Composable
-fun OpenDroneIdApp(scan: ScanViewModel, screens: ScreenViewModel, nearby: NearbyViewModel, startup: StartupViewModel, scanIndicator: StateFlow<ScanIndicatorState>) {
+fun OpenDroneIdApp(scan: ScanViewModel, screens: ScreenViewModel, nearby: NearbyViewModel, bluetooth: BluetoothViewModel, startup: StartupViewModel, scanIndicator: StateFlow<ScanIndicatorState>) {
     val backStack = rememberSaveable(saver = Destination.BackStackSaver) { SnapshotStateList<Destination>().apply { add(Destination.Map) } }
     val readiness by startup.readiness.collectAsStateWithLifecycle()
     val requestPermissions = rememberPermissionRequest(startup, onAnswered = scan::onReadyToScan)
@@ -121,9 +125,13 @@ fun OpenDroneIdApp(scan: ScanViewModel, screens: ScreenViewModel, nearby: Nearby
                     entry<Destination.Map>(metadata = ScreenTransitions.tab(Destination.topLevel.indexOf(Destination.Map))) {
                         MapSlot(mapLayer)
                     }
-                    entry<Destination.NearbyDevices>(metadata = ScreenTransitions.tab(Destination.topLevel.indexOf(Destination.NearbyDevices))) {
+                    entry<Destination.Wifi>(metadata = ScreenTransitions.tab(Destination.topLevel.indexOf(Destination.Wifi))) {
                         val state by nearby.screen.collectAsStateWithLifecycle()
                         Opaque { NearbyDevicesScreen(state, aboveBar) }
+                    }
+                    entry<Destination.Bluetooth>(metadata = ScreenTransitions.tab(Destination.topLevel.indexOf(Destination.Bluetooth))) {
+                        val state by bluetooth.screen.collectAsStateWithLifecycle()
+                        Opaque { BluetoothScreen(state, aboveBar) }
                     }
                     entry<Destination.Settings>(metadata = ScreenTransitions.tab(Destination.topLevel.indexOf(Destination.Settings))) {
                         val settings by screens.settings.collectAsStateWithLifecycle()
@@ -175,7 +183,7 @@ private fun BottomBar(
                         NavigationBarItem(
                             selected = current == destination,
                             onClick = { backStack.showTopLevel(destination) },
-                            icon = { Icon(destination.icon, contentDescription = null) },
+                            icon = { Icon(destination.icon(), contentDescription = null) },
                             label = { Text(stringResource(destination.label)) },
                         )
                     }
@@ -240,16 +248,18 @@ private fun SnapshotStateList<Destination>.showTopLevel(destination: Destination
     if (destination != Destination.Map) add(destination)
 }
 
-private val Destination.icon
-    get() = when (this) {
-        Destination.Settings -> Icons.Filled.Settings
-        Destination.NearbyDevices -> Icons.Filled.Search
-        else -> Icons.Filled.LocationOn
-    }
+@Composable
+private fun Destination.icon(): Painter = when (this) {
+    Destination.Settings -> rememberVectorPainter(Icons.Filled.Settings)
+    Destination.Wifi -> painterResource(R.drawable.ic_wifi)
+    Destination.Bluetooth -> painterResource(R.drawable.ic_bluetooth)
+    else -> rememberVectorPainter(Icons.Filled.LocationOn)
+}
 
 private val Destination.label: Int
     get() = when (this) {
         Destination.Settings -> R.string.settings
-        Destination.NearbyDevices -> R.string.nav_nearby
+        Destination.Wifi -> R.string.nav_wifi
+        Destination.Bluetooth -> R.string.nav_bluetooth
         else -> R.string.nav_map
     }

@@ -120,7 +120,8 @@
     <!-- Compose UI (steps 3 and 4) -->
     <string name="nav_map">Map</string>
     <string name="settings">Settings</string>
-    <string name="nav_nearby">Nearby devices</string>
+    <string name="nav_wifi">Wi-Fi</string>
+    <string name="nav_bluetooth">Bluetooth</string>
     <string name="nearby_searching">Looking for Wi-Fi networks nearby…</string>
     <string name="nearby_needs_location_permission">Location permission is needed to see nearby Wi-Fi networks.</string>
     <string name="nearby_wifi_off">Wi-Fi is off. Turn it on to see nearby networks.</string>
@@ -144,6 +145,87 @@
     <string name="nearby_clue_suffix">name ends with its address</string>
     <string name="nearby_clue_camera">camera-chip maker</string>
     <string name="nearby_clue_open">open, no WPS</string>
+    <string name="ble_searching">Looking for Bluetooth devices nearby…</string>
+    <string name="ble_needs_permission">Permission is needed to scan for nearby Bluetooth devices.</string>
+    <string name="ble_bluetooth_off">Bluetooth is off. Turn it on to see nearby devices.</string>
+    <string name="ble_unsupported">This phone has no Bluetooth LE.</string>
+    <string name="ble_address">Address %1$s</string>
+    <string name="ble_address_changing">Address %1$s · %2$s</string>
+    <plurals name="ble_addresses_seen">
+        <item quantity="one">%d address seen</item>
+        <item quantity="other">%d addresses seen</item>
+    </plurals>
+    <string name="ble_connectable">connectable</string>
+    <string name="ble_note_remote_id">Remote ID broadcast. The Map tab shows this drone.</string>
+    <string name="ble_kind_drone">Drone (Remote ID)</string>
+    <string name="ble_kind_tracker">Tracker</string>
+    <string name="ble_kind_phone">Phone or tablet</string>
+    <string name="ble_kind_computer">Computer</string>
+    <string name="ble_kind_earbuds">Earbuds or headphones</string>
+    <string name="ble_kind_wearable">Watch or fitness device</string>
+    <string name="ble_kind_tv">TV or display</string>
+    <string name="ble_kind_input">Keyboard, mouse or controller</string>
+    <string name="ble_kind_beacon">Beacon</string>
+    <string name="ble_kind_accessory">Accessory</string>
+    <string name="ble_kind_unknown">Unknown device</string>
+    <string name="ble_model_remote_id">Remote ID broadcast</string>
+    <string name="ble_model_airpods">AirPods or Beats</string>
+    <string name="ble_model_apple_device">iPhone, iPad or Mac</string>
+    <string name="ble_model_find_my">Find My (AirTag or similar)</string>
+    <string name="ble_model_airplay">AirPlay device</string>
+    <string name="ble_model_handoff">Apple device (Handoff)</string>
+    <string name="ble_model_airdrop">Apple device (AirDrop)</string>
+    <string name="ble_model_ibeacon">iBeacon</string>
+    <string name="ble_model_windows">Windows device</string>
+    <string name="ble_model_swift_pair">Swift Pair accessory</string>
+    <string name="ble_model_fast_pair">Fast Pair accessory</string>
+    <string name="ble_model_exposure">Exposure notification</string>
+    <string name="ble_model_eddystone">Eddystone beacon</string>
+    <string name="ble_model_google_find_my">Find My Device tag</string>
+    <string name="ble_model_smarttag">Samsung SmartTag</string>
+    <string name="ble_model_tile">Tile tracker</string>
+    <string name="ble_model_heart_rate">Heart rate sensor</string>
+    <string name="ble_model_input">Keyboard, mouse or other input device</string>
+    <plurals name="ble_count_tracker">
+        <item quantity="one">%d tracker</item>
+        <item quantity="other">%d trackers</item>
+    </plurals>
+    <plurals name="ble_count_phone">
+        <item quantity="one">%d phone</item>
+        <item quantity="other">%d phones</item>
+    </plurals>
+    <plurals name="ble_count_computer">
+        <item quantity="one">%d computer</item>
+        <item quantity="other">%d computers</item>
+    </plurals>
+    <plurals name="ble_count_earbuds">
+        <item quantity="one">%d earbuds</item>
+        <item quantity="other">%d earbuds</item>
+    </plurals>
+    <plurals name="ble_count_wearable">
+        <item quantity="one">%d wearable</item>
+        <item quantity="other">%d wearables</item>
+    </plurals>
+    <plurals name="ble_count_tv">
+        <item quantity="one">%d TV</item>
+        <item quantity="other">%d TVs</item>
+    </plurals>
+    <plurals name="ble_count_input">
+        <item quantity="one">%d input device</item>
+        <item quantity="other">%d input devices</item>
+    </plurals>
+    <plurals name="ble_count_beacon">
+        <item quantity="one">%d beacon</item>
+        <item quantity="other">%d beacons</item>
+    </plurals>
+    <plurals name="ble_count_accessory">
+        <item quantity="one">%d accessory</item>
+        <item quantity="other">%d accessories</item>
+    </plurals>
+    <plurals name="ble_count_unknown">
+        <item quantity="one">%d unknown device</item>
+        <item quantity="other">%d unknown devices</item>
+    </plurals>
     <string name="back">Back</string>
     <string name="startup_permissions_missing">Some permissions are missing, so some radios can\'t be scanned.</string>
     <string name="startup_grant">Grant</string>

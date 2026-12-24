@@ -122,7 +122,8 @@
     <!-- Compose UI (steps 3 and 4) -->
     <string name="nav_map">Carte</string>
     <string name="settings">Paramètres</string>
-    <string name="nav_nearby">À proximité</string>
+    <string name="nav_wifi">Wi-Fi</string>
+    <string name="nav_bluetooth">Bluetooth</string>
     <string name="nearby_searching">Recherche des réseaux Wi-Fi à proximité…</string>
     <string name="nearby_needs_location_permission">L\'autorisation de localisation est nécessaire pour voir les réseaux Wi-Fi à proximité.</string>
     <string name="nearby_wifi_off">Le Wi-Fi est désactivé. Activez-le pour voir les réseaux à proximité.</string>
@@ -145,6 +146,98 @@
     <string name="nearby_clue_suffix">le nom se termine par son adresse</string>
     <string name="nearby_clue_camera">fabricant de puces de caméra</string>
     <string name="nearby_clue_open">ouvert, sans WPS</string>
+    <string name="ble_searching">Recherche des appareils Bluetooth à proximité…</string>
+    <string name="ble_needs_permission">Une autorisation est nécessaire pour rechercher les appareils Bluetooth à proximité.</string>
+    <string name="ble_bluetooth_off">Le Bluetooth est désactivé. Activez-le pour voir les appareils à proximité.</string>
+    <string name="ble_unsupported">Ce téléphone n\'a pas de Bluetooth LE.</string>
+    <string name="ble_address">Adresse %1$s</string>
+    <string name="ble_address_changing">Adresse %1$s · %2$s</string>
+    <plurals name="ble_addresses_seen">
+        <item quantity="one">%d adresse vue</item>
+        <item quantity="many">%d adresses vues</item>
+        <item quantity="other">%d adresses vues</item>
+    </plurals>
+    <string name="ble_connectable">connectable</string>
+    <string name="ble_note_remote_id">Diffusion Remote ID. L\'onglet Carte affiche ce drone.</string>
+    <string name="ble_kind_drone">Drone (Remote ID)</string>
+    <string name="ble_kind_tracker">Traceur</string>
+    <string name="ble_kind_phone">Téléphone ou tablette</string>
+    <string name="ble_kind_computer">Ordinateur</string>
+    <string name="ble_kind_earbuds">Écouteurs ou casque</string>
+    <string name="ble_kind_wearable">Montre ou appareil de fitness</string>
+    <string name="ble_kind_tv">Téléviseur ou écran</string>
+    <string name="ble_kind_input">Clavier, souris ou manette</string>
+    <string name="ble_kind_beacon">Balise</string>
+    <string name="ble_kind_accessory">Accessoire</string>
+    <string name="ble_kind_unknown">Appareil inconnu</string>
+    <string name="ble_model_remote_id">Diffusion Remote ID</string>
+    <string name="ble_model_airpods">AirPods ou Beats</string>
+    <string name="ble_model_apple_device">iPhone, iPad ou Mac</string>
+    <string name="ble_model_find_my">Localiser (AirTag ou similaire)</string>
+    <string name="ble_model_airplay">Appareil AirPlay</string>
+    <string name="ble_model_handoff">Appareil Apple (Handoff)</string>
+    <string name="ble_model_airdrop">Appareil Apple (AirDrop)</string>
+    <string name="ble_model_ibeacon">iBeacon</string>
+    <string name="ble_model_windows">Appareil Windows</string>
+    <string name="ble_model_swift_pair">Accessoire Swift Pair</string>
+    <string name="ble_model_fast_pair">Accessoire Fast Pair</string>
+    <string name="ble_model_exposure">Notification d\'exposition</string>
+    <string name="ble_model_eddystone">Balise Eddystone</string>
+    <string name="ble_model_google_find_my">Balise Localiser mon appareil</string>
+    <string name="ble_model_smarttag">Samsung SmartTag</string>
+    <string name="ble_model_tile">Traceur Tile</string>
+    <string name="ble_model_heart_rate">Capteur de fréquence cardiaque</string>
+    <string name="ble_model_input">Clavier, souris ou autre périphérique de saisie</string>
+    <plurals name="ble_count_tracker">
+        <item quantity="one">%d traceur</item>
+        <item quantity="many">%d traceurs</item>
+        <item quantity="other">%d traceurs</item>
+    </plurals>
+    <plurals name="ble_count_phone">
+        <item quantity="one">%d téléphone</item>
+        <item quantity="many">%d téléphones</item>
+        <item quantity="other">%d téléphones</item>
+    </plurals>
+    <plurals name="ble_count_computer">
+        <item quantity="one">%d ordinateur</item>
+        <item quantity="many">%d ordinateurs</item>
+        <item quantity="other">%d ordinateurs</item>
+    </plurals>
+    <plurals name="ble_count_earbuds">
+        <item quantity="one">%d écouteur</item>
+        <item quantity="many">%d écouteurs</item>
+        <item quantity="other">%d écouteurs</item>
+    </plurals>
+    <plurals name="ble_count_wearable">
+        <item quantity="one">%d montre ou appareil de fitness</item>
+        <item quantity="many">%d montres ou appareils de fitness</item>
+        <item quantity="other">%d montres ou appareils de fitness</item>
+    </plurals>
+    <plurals name="ble_count_tv">
+        <item quantity="one">%d téléviseur</item>
+        <item quantity="many">%d téléviseurs</item>
+        <item quantity="other">%d téléviseurs</item>
+    </plurals>
+    <plurals name="ble_count_input">
+        <item quantity="one">%d périphérique de saisie</item>
+        <item quantity="many">%d périphériques de saisie</item>
+        <item quantity="other">%d périphériques de saisie</item>
+    </plurals>
+    <plurals name="ble_count_beacon">
+        <item quantity="one">%d balise</item>
+        <item quantity="many">%d balises</item>
+        <item quantity="other">%d balises</item>
+    </plurals>
+    <plurals name="ble_count_accessory">
+        <item quantity="one">%d accessoire</item>
+        <item quantity="many">%d accessoires</item>
+        <item quantity="other">%d accessoires</item>
+    </plurals>
+    <plurals name="ble_count_unknown">
+        <item quantity="one">%d appareil inconnu</item>
+        <item quantity="many">%d appareils inconnus</item>
+        <item quantity="other">%d appareils inconnus</item>
+    </plurals>
     <string name="back">Retour</string>
     <string name="startup_permissions_missing">Des autorisations manquent : certaines radios ne peuvent pas être scannées.</string>
     <string name="startup_grant">Autoriser</string>

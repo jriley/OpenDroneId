@@ -7,6 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import org.opendroneid.android.app.ScanViewModel
 import org.opendroneid.android.app.screen.ScreenViewModel
+import org.opendroneid.android.bluetooth.BluetoothViewModel
 import org.opendroneid.android.nearby.NearbyViewModel
 import org.opendroneid.android.ui.scanindicator.ScanIndicatorViewModel
 import org.opendroneid.android.ui.startup.StartupViewModel
@@ -17,6 +18,7 @@ class MainActivity : ComponentActivity() {
     private val scan: ScanViewModel by viewModels { ScanViewModel.Factory }
     private val screens: ScreenViewModel by viewModels { ScreenViewModel.Factory }
     private val nearby: NearbyViewModel by viewModels { NearbyViewModel.Factory }
+    private val bluetooth: BluetoothViewModel by viewModels { BluetoothViewModel.Factory }
     private val scanIndicator: ScanIndicatorViewModel by viewModels { ScanIndicatorViewModel.Factory }
     private val startup: StartupViewModel by viewModels { StartupViewModel.Factory }
 
@@ -24,7 +26,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            OpenDroneIdTheme { OpenDroneIdApp(scan, screens, nearby, startup, scanIndicator.indicator) }
+            OpenDroneIdTheme { OpenDroneIdApp(scan, screens, nearby, bluetooth, startup, scanIndicator.indicator) }
         }
     }
 }

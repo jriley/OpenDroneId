@@ -36,7 +36,7 @@ import org.opendroneid.android.ui.theme.MinTouchTarget
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NearbyDevicesScreen(state: NearbyScreenState, modifier: Modifier = Modifier) {
-    Scaffold(modifier = modifier, topBar = { TopAppBar(title = { Text(stringResource(R.string.nav_nearby)) }) }) { padding ->
+    Scaffold(modifier = modifier, topBar = { TopAppBar(title = { Text(stringResource(R.string.nav_wifi)) }) }) { padding ->
         when (state) {
             NearbyScreenState.Searching -> Message(R.string.nearby_searching, Modifier.padding(padding))
             NearbyScreenState.NeedsLocationPermission -> Message(R.string.nearby_needs_location_permission, Modifier.padding(padding))

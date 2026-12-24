@@ -4,6 +4,8 @@ import android.app.Application
 import ch.qos.logback.classic.Level
 import org.opendroneid.android.BuildConfig
 import org.opendroneid.android.logging.AppLogging
+import org.opendroneid.android.scan.BluetoothRemoteIdScanner
+import org.opendroneid.android.scan.BluetoothScans
 import org.opendroneid.android.scan.LocalRadioActivity
 import org.opendroneid.android.scan.RemoteIdReceiver
 import org.opendroneid.android.scan.RemoteIdScanners
@@ -25,6 +27,12 @@ class OpenDroneIdApplication : Application() {
      * Android allows a foreground app 4 scans per 2 minutes. It runs while either collects.
      */
     val wifiScans: WifiScans by lazy { WifiScans(this, radioActivity) }
+
+    /**
+     * The unfiltered Bluetooth LE scan of the Bluetooth tab. Remote ID keeps its own filtered scan
+     * in [receiver]; this one starts through the same scan limiter and runs only while the tab shows.
+     */
+    val bluetoothScans: BluetoothScans by lazy { BluetoothScans(this, BluetoothRemoteIdScanner(this, radioActivity)) }
 
     override fun onCreate() {
         super.onCreate()
